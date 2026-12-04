@@ -1,0 +1,76 @@
+"""Local API and optional MQTT bridge. Missing local credentials leave MQTT off."""
+
+import asyncio
+from contextlib import asynccontextmanager
+from fastapi import FastAPI, WebSocket, WebSocketDisconnect
+from fastapi.middleware.cors import CORSMiddleware
+
+from app.api.health import router as health_router
+from app.api.messaging import router as messaging_router
+from app.core.config import frontend_origin
+from app.core.mqtt_config import MqttConfig, ROOT, mqtt_config
+from app.mqtt.bridge import MqttBridge
+from app.services.events import TelemetryEvents
+from app.services.state import RuntimeState
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    app.state.events.bind()
+    app.state.runtime.set_listener(app.state.events.publish)
+    app.state.mqtt.start()
+    try:
+        yield
+    finally:
+        app.state.mqtt.stop()
+        app.state.runtime.set_listener(None)
+        app.state.events.unbind()
+
+
+def create_app(config: MqttConfig | None = None, state: RuntimeState | None = None) -> FastAPI:
+    api = FastAPI(title="EcoHome API", version="0.1.0", lifespan=lifespan)
+    api.state.runtime = state if state is not None else RuntimeState(ROOT / "data/runtime/latest-telemetry.json")
+    api.state.events = TelemetryEvents()
+    api.state.mqtt = MqttBridge(config if config is not None else mqtt_config(), api.state.runtime)
+    api.add_middleware(
+        CORSMiddleware,
+        allow_origins=[frontend_origin()],
+        allow_credentials=False,
+        allow_methods=["GET", "POST"],
+        allow_headers=["Content-Type"],
+    )
+    api.include_router(health_router, prefix="/api")
+    api.include_router(messaging_router, prefix="/api")
+
+    @api.websocket("/ws/telemetry")
+    async def telemetry_socket(websocket: WebSocket):
+        origin = websocket.headers.get("origin")
+        if origin and origin != frontend_origin():
+            await websocket.close(code=1008)
+            return
+        await websocket.accept()
+        queue = api.state.events.subscribe()
+        await websocket.send_json({"type": "snapshot", "rooms": api.state.runtime.latest()})
+        try:
+            while True:
+                incoming = asyncio.create_task(websocket.receive_text())
+                outgoing = asyncio.create_task(queue.get())
+                try:
+                    done, _ = await asyncio.wait((incoming, outgoing), return_when=asyncio.FIRST_COMPLETED)
+                    if incoming in done:
+                        incoming.result()  # Detect disconnect; ignore text heartbeats.
+                    if outgoing in done:
+                        await websocket.send_json(outgoing.result())
+                finally:
+                    for task in (incoming, outgoing):
+                        if not task.done():
+                            task.cancel()
+                    await asyncio.gather(incoming, outgoing, return_exceptions=True)
+        except WebSocketDisconnect:
+            pass
+        finally:
+            api.state.events.unsubscribe(queue)
+
+    return api
+
+
+app = create_app()

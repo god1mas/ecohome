@@ -1,0 +1,130 @@
+"""Phase 03 latest-sample state and one bounded, atomic local snapshot."""
+
+import json
+import logging
+import os
+import tempfile
+from collections import OrderedDict
+from datetime import datetime, timezone
+from pathlib import Path
+from threading import Lock
+from typing import Callable
+
+from app.schemas.messaging import CommandAck, ROOM_DEVICES, Telemetry
+
+log = logging.getLogger(__name__)
+FRESH_AFTER_SECONDS = 15
+
+
+class RuntimeState:
+    def __init__(self, snapshot_path: Path | None = None):
+        self._lock = Lock()
+        self._rooms: dict[str, dict] = {}
+        self._acks: OrderedDict[str, dict] = OrderedDict()
+        self._commands: OrderedDict[str, tuple[str, bool]] = OrderedDict()
+        self._snapshot_path = snapshot_path
+        self._persistence_status = "disabled" if snapshot_path is None else "ok"
+        self._listener: Callable[[dict], None] | None = None
+        if snapshot_path is not None and snapshot_path.is_file():
+            self._load_snapshot()
+
+    def _load_snapshot(self):
+        try:
+            payload = json.loads(self._snapshot_path.read_text(encoding="utf-8"))
+            if payload["schema_version"] != 1 or not isinstance(payload["rooms"], list):
+                raise ValueError("wrong snapshot shape")
+            restored = {}
+            for record in payload["rooms"]:
+                received = datetime.fromisoformat(record["received_at_utc"])
+                if received.tzinfo is None:
+                    raise ValueError("snapshot timestamp lacks timezone")
+                sample = Telemetry.model_validate({k: v for k, v in record.items() if k != "received_at_utc"})
+                restored[sample.room_id] = {**sample.model_dump(mode="json"),
+                                            "received_at_utc": received.astimezone(timezone.utc).isoformat()}
+            self._rooms = restored
+        except (OSError, ValueError, KeyError, TypeError):
+            self._persistence_status = "error"
+            log.warning("Ignoring invalid local telemetry snapshot")
+
+    def set_listener(self, listener: Callable[[dict], None] | None):
+        with self._lock:
+            self._listener = listener
+
+    @property
+    def persistence_status(self) -> str:
+        with self._lock:
+            return self._persistence_status
+
+    def _write_snapshot(self, records: list[dict]):
+        if self._snapshot_path is None:
+            return
+        target = self._snapshot_path
+        temporary = None
+        try:
+            target.parent.mkdir(parents=True, exist_ok=True)
+            with tempfile.NamedTemporaryFile("w", encoding="utf-8", dir=target.parent,
+                                             prefix="latest-", suffix=".tmp", delete=False) as file:
+                temporary = Path(file.name)
+                json.dump({"schema_version": 1, "rooms": records}, file,
+                          separators=(",", ":"), allow_nan=False)
+                file.flush()
+                os.fsync(file.fileno())
+            os.replace(temporary, target)
+            self._persistence_status = "ok"
+        except OSError:
+            self._persistence_status = "error"
+            log.warning("Could not persist local telemetry snapshot")
+            if temporary is not None:
+                temporary.unlink(missing_ok=True)
+
+    def receive_telemetry(self, sample: Telemetry):
+        record = sample.model_dump(mode="json")
+        record["received_at_utc"] = datetime.now(timezone.utc).isoformat()
+        with self._lock:
+            self._rooms[sample.room_id] = record
+            self._write_snapshot([self._rooms[room].copy() for room in ROOM_DEVICES if room in self._rooms])
+            listener = self._listener
+        if listener is not None:
+            listener(record.copy())
+
+    def latest(self) -> list[dict]:
+        with self._lock:
+            return [self._rooms[room].copy() for room in ROOM_DEVICES if room in self._rooms]
+
+    def rooms(self) -> list[dict]:
+        now = datetime.now(timezone.utc)
+        with self._lock:
+            result = []
+            for room_id in ROOM_DEVICES:
+                sample = self._rooms.get(room_id)
+                age = (now - datetime.fromisoformat(sample["received_at_utc"])).total_seconds() if sample else None
+                result.append({"room_id": room_id, "fresh": age is not None and 0 <= age <= FRESH_AFTER_SECONDS,
+                               "age_seconds": max(0, round(age, 1)) if age is not None else None,
+                               "telemetry": sample.copy() if sample else None})
+            return result
+
+    def register_command(self, command_id: str, device_id: str, is_on: bool):
+        with self._lock:
+            self._commands[command_id] = (device_id, is_on)
+            while len(self._commands) > 100:
+                old_id, _ = self._commands.popitem(last=False)
+                self._acks.pop(old_id, None)
+
+    def drop_command(self, command_id: str):
+        with self._lock:
+            self._commands.pop(command_id, None)
+
+    def receive_ack(self, ack: CommandAck) -> bool:
+        command_id = str(ack.command_id)
+        with self._lock:
+            if self._commands.get(command_id) != (ack.device_id, ack.is_on):
+                return False
+            record = ack.model_dump(mode="json")
+            record["received_at_utc"] = datetime.now(timezone.utc).isoformat()
+            self._acks[command_id] = record
+            return True
+
+    def ack(self, command_id: str) -> dict | None:
+        with self._lock:
+            record = self._acks.get(command_id)
+            return record.copy() if record else None

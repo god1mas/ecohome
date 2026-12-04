@@ -1,0 +1,524 @@
+{
+  "version": 1,
+  "author": "EcoHome",
+  "editor": "wokwi",
+  "parts": [
+    {
+      "type": "wokwi-esp32-devkit-v1",
+      "id": "esp",
+      "top": 280,
+      "left": 40,
+      "attrs": {}
+    },
+    {
+      "type": "wokwi-text",
+      "id": "living-title",
+      "top": -175,
+      "left": 390,
+      "attrs": {
+        "text": "LIVING ROOM"
+      }
+    },
+    {
+      "type": "wokwi-dht22",
+      "id": "living-dht",
+      "top": -110,
+      "left": 390,
+      "attrs": {
+        "temperature": "24",
+        "humidity": "40"
+      }
+    },
+    {
+      "type": "wokwi-pir-motion-sensor",
+      "id": "living-pir",
+      "top": -110,
+      "left": 565,
+      "attrs": {}
+    },
+    {
+      "type": "wokwi-photoresistor-sensor",
+      "id": "living-ldr",
+      "top": -110,
+      "left": 740,
+      "attrs": {
+        "lux": "500",
+        "rl10": "50",
+        "gamma": "0.7"
+      }
+    },
+    {
+      "type": "wokwi-led",
+      "id": "living-lamp",
+      "top": -80,
+      "left": 930,
+      "attrs": {
+        "color": "yellow",
+        "label": "Living Room Lamp"
+      }
+    },
+    {
+      "type": "wokwi-resistor",
+      "id": "living-lamp-resistor",
+      "top": 35,
+      "left": 930,
+      "attrs": {
+        "value": "220"
+      }
+    },
+    {
+      "type": "wokwi-led",
+      "id": "living-ac",
+      "top": -80,
+      "left": 1080,
+      "attrs": {
+        "color": "blue",
+        "label": "Living Room AC"
+      }
+    },
+    {
+      "type": "wokwi-resistor",
+      "id": "living-ac-resistor",
+      "top": 35,
+      "left": 1080,
+      "attrs": {
+        "value": "220"
+      }
+    },
+    {
+      "type": "wokwi-text",
+      "id": "bedroom-title",
+      "top": 205,
+      "left": 390,
+      "attrs": {
+        "text": "BEDROOM"
+      }
+    },
+    {
+      "type": "wokwi-dht22",
+      "id": "bedroom-dht",
+      "top": 270,
+      "left": 390,
+      "attrs": {
+        "temperature": "24",
+        "humidity": "40"
+      }
+    },
+    {
+      "type": "wokwi-pir-motion-sensor",
+      "id": "bedroom-pir",
+      "top": 270,
+      "left": 565,
+      "attrs": {}
+    },
+    {
+      "type": "wokwi-photoresistor-sensor",
+      "id": "bedroom-ldr",
+      "top": 270,
+      "left": 740,
+      "attrs": {
+        "lux": "500",
+        "rl10": "50",
+        "gamma": "0.7"
+      }
+    },
+    {
+      "type": "wokwi-led",
+      "id": "bedroom-lamp",
+      "top": 300,
+      "left": 930,
+      "attrs": {
+        "color": "yellow",
+        "label": "Bedroom Lamp"
+      }
+    },
+    {
+      "type": "wokwi-resistor",
+      "id": "bedroom-lamp-resistor",
+      "top": 415,
+      "left": 930,
+      "attrs": {
+        "value": "220"
+      }
+    },
+    {
+      "type": "wokwi-led",
+      "id": "bedroom-ac",
+      "top": 300,
+      "left": 1080,
+      "attrs": {
+        "color": "blue",
+        "label": "Bedroom AC"
+      }
+    },
+    {
+      "type": "wokwi-resistor",
+      "id": "bedroom-ac-resistor",
+      "top": 415,
+      "left": 1080,
+      "attrs": {
+        "value": "220"
+      }
+    },
+    {
+      "type": "wokwi-text",
+      "id": "kitchen-title",
+      "top": 585,
+      "left": 390,
+      "attrs": {
+        "text": "KITCHEN"
+      }
+    },
+    {
+      "type": "wokwi-dht22",
+      "id": "kitchen-dht",
+      "top": 650,
+      "left": 390,
+      "attrs": {
+        "temperature": "24",
+        "humidity": "40"
+      }
+    },
+    {
+      "type": "wokwi-pir-motion-sensor",
+      "id": "kitchen-pir",
+      "top": 650,
+      "left": 565,
+      "attrs": {}
+    },
+    {
+      "type": "wokwi-photoresistor-sensor",
+      "id": "kitchen-ldr",
+      "top": 650,
+      "left": 740,
+      "attrs": {
+        "lux": "500",
+        "rl10": "50",
+        "gamma": "0.7"
+      }
+    },
+    {
+      "type": "wokwi-led",
+      "id": "kitchen-lamp",
+      "top": 680,
+      "left": 930,
+      "attrs": {
+        "color": "yellow",
+        "label": "Kitchen Lamp"
+      }
+    },
+    {
+      "type": "wokwi-resistor",
+      "id": "kitchen-lamp-resistor",
+      "top": 795,
+      "left": 930,
+      "attrs": {
+        "value": "220"
+      }
+    },
+    {
+      "type": "wokwi-led",
+      "id": "kitchen-fan",
+      "top": 680,
+      "left": 1080,
+      "attrs": {
+        "color": "green",
+        "label": "Kitchen Fan"
+      }
+    },
+    {
+      "type": "wokwi-resistor",
+      "id": "kitchen-fan-resistor",
+      "top": 795,
+      "left": 1080,
+      "attrs": {
+        "value": "220"
+      }
+    }
+  ],
+  "connections": [
+    [
+      "esp:TX0",
+      "$serialMonitor:RX",
+      "",
+      []
+    ],
+    [
+      "esp:RX0",
+      "$serialMonitor:TX",
+      "",
+      []
+    ],
+    [
+      "esp:D13",
+      "living-lamp:A",
+      "yellow",
+      []
+    ],
+    [
+      "living-lamp:C",
+      "living-lamp-resistor:1",
+      "yellow",
+      []
+    ],
+    [
+      "living-lamp-resistor:2",
+      "esp:GND.2",
+      "black",
+      []
+    ],
+    [
+      "esp:D25",
+      "living-ac:A",
+      "blue",
+      []
+    ],
+    [
+      "living-ac:C",
+      "living-ac-resistor:1",
+      "blue",
+      []
+    ],
+    [
+      "living-ac-resistor:2",
+      "esp:GND.2",
+      "black",
+      []
+    ],
+    [
+      "esp:3V3",
+      "living-dht:VCC",
+      "red",
+      []
+    ],
+    [
+      "living-dht:GND",
+      "esp:GND.1",
+      "black",
+      []
+    ],
+    [
+      "esp:3V3",
+      "living-pir:VCC",
+      "red",
+      []
+    ],
+    [
+      "living-pir:GND",
+      "esp:GND.1",
+      "black",
+      []
+    ],
+    [
+      "esp:3V3",
+      "living-ldr:VCC",
+      "red",
+      []
+    ],
+    [
+      "living-ldr:GND",
+      "esp:GND.1",
+      "black",
+      []
+    ],
+    [
+      "living-dht:SDA",
+      "esp:RX2",
+      "green",
+      []
+    ],
+    [
+      "living-pir:OUT",
+      "esp:D19",
+      "purple",
+      []
+    ],
+    [
+      "living-ldr:AO",
+      "esp:D32",
+      "orange",
+      []
+    ],
+    [
+      "esp:D14",
+      "bedroom-lamp:A",
+      "yellow",
+      []
+    ],
+    [
+      "bedroom-lamp:C",
+      "bedroom-lamp-resistor:1",
+      "yellow",
+      []
+    ],
+    [
+      "bedroom-lamp-resistor:2",
+      "esp:GND.2",
+      "black",
+      []
+    ],
+    [
+      "esp:D26",
+      "bedroom-ac:A",
+      "blue",
+      []
+    ],
+    [
+      "bedroom-ac:C",
+      "bedroom-ac-resistor:1",
+      "blue",
+      []
+    ],
+    [
+      "bedroom-ac-resistor:2",
+      "esp:GND.2",
+      "black",
+      []
+    ],
+    [
+      "esp:3V3",
+      "bedroom-dht:VCC",
+      "red",
+      []
+    ],
+    [
+      "bedroom-dht:GND",
+      "esp:GND.1",
+      "black",
+      []
+    ],
+    [
+      "esp:3V3",
+      "bedroom-pir:VCC",
+      "red",
+      []
+    ],
+    [
+      "bedroom-pir:GND",
+      "esp:GND.1",
+      "black",
+      []
+    ],
+    [
+      "esp:3V3",
+      "bedroom-ldr:VCC",
+      "red",
+      []
+    ],
+    [
+      "bedroom-ldr:GND",
+      "esp:GND.1",
+      "black",
+      []
+    ],
+    [
+      "bedroom-dht:SDA",
+      "esp:TX2",
+      "green",
+      []
+    ],
+    [
+      "bedroom-pir:OUT",
+      "esp:D21",
+      "purple",
+      []
+    ],
+    [
+      "bedroom-ldr:AO",
+      "esp:D33",
+      "orange",
+      []
+    ],
+    [
+      "esp:D23",
+      "kitchen-lamp:A",
+      "yellow",
+      []
+    ],
+    [
+      "kitchen-lamp:C",
+      "kitchen-lamp-resistor:1",
+      "yellow",
+      []
+    ],
+    [
+      "kitchen-lamp-resistor:2",
+      "esp:GND.2",
+      "black",
+      []
+    ],
+    [
+      "esp:D27",
+      "kitchen-fan:A",
+      "green",
+      []
+    ],
+    [
+      "kitchen-fan:C",
+      "kitchen-fan-resistor:1",
+      "green",
+      []
+    ],
+    [
+      "kitchen-fan-resistor:2",
+      "esp:GND.2",
+      "black",
+      []
+    ],
+    [
+      "esp:3V3",
+      "kitchen-dht:VCC",
+      "red",
+      []
+    ],
+    [
+      "kitchen-dht:GND",
+      "esp:GND.1",
+      "black",
+      []
+    ],
+    [
+      "esp:3V3",
+      "kitchen-pir:VCC",
+      "red",
+      []
+    ],
+    [
+      "kitchen-pir:GND",
+      "esp:GND.1",
+      "black",
+      []
+    ],
+    [
+      "esp:3V3",
+      "kitchen-ldr:VCC",
+      "red",
+      []
+    ],
+    [
+      "kitchen-ldr:GND",
+      "esp:GND.1",
+      "black",
+      []
+    ],
+    [
+      "kitchen-dht:SDA",
+      "esp:D18",
+      "green",
+      []
+    ],
+    [
+      "kitchen-pir:OUT",
+      "esp:D22",
+      "purple",
+      []
+    ],
+    [
+      "kitchen-ldr:AO",
+      "esp:D34",
+      "orange",
+      []
+    ]
+  ],
+  "dependencies": {}
+}
