@@ -5,6 +5,7 @@ import logging
 import os
 import ssl
 from threading import Lock
+from typing import Callable
 from uuid import uuid4
 
 import paho.mqtt.client as mqtt
@@ -32,6 +33,7 @@ class MqttBridge:
         self._pending_subscriptions: dict[int, str] = {}
         self._confirmed_subscriptions: set[str] = set()
         self._failed_subscriptions: set[str] = set()
+        self.on_disconnect: Callable[[], None] | None = None
 
     @property
     def status(self) -> str:
@@ -40,7 +42,10 @@ class MqttBridge:
 
     def _set_status(self, status: str):
         with self._lock:
+            was_connected = self._status == "connected"
             self._status = status
+        if was_connected and status != "connected" and self.on_disconnect is not None:
+            self.on_disconnect()
 
     def diagnostics(self) -> dict:
         with self._lock:

@@ -7,11 +7,14 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.api.health import router as health_router
 from app.api.messaging import router as messaging_router
+from app.api.energy import router as energy_router
 from app.core.config import frontend_origin
 from app.core.mqtt_config import MqttConfig, ROOT, mqtt_config
 from app.mqtt.bridge import MqttBridge
 from app.services.events import TelemetryEvents
 from app.services.state import RuntimeState
+from app.services.energy import EnergyService
+from app.services.automation import AutomationService
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -31,15 +34,25 @@ def create_app(config: MqttConfig | None = None, state: RuntimeState | None = No
     api.state.runtime = state if state is not None else RuntimeState(ROOT / "data/runtime/latest-telemetry.json")
     api.state.events = TelemetryEvents()
     api.state.mqtt = MqttBridge(config if config is not None else mqtt_config(), api.state.runtime)
+    api.state.energy = EnergyService(api.state.runtime.runtime_dir)
+    api.state.mqtt.on_disconnect = api.state.energy.mark_disconnected
+    api.state.automation = AutomationService(
+        api.state.runtime.runtime_dir, api.state.energy,
+        api.state.mqtt.publish_command, lambda: api.state.mqtt.status == "connected")
+    def process_telemetry(record: dict) -> None:
+        api.state.energy.ingest(record)
+        api.state.automation.evaluate(record)
+    api.state.runtime.set_processors(process_telemetry, api.state.automation.on_ack)
     api.add_middleware(
         CORSMiddleware,
         allow_origins=[frontend_origin()],
         allow_credentials=False,
-        allow_methods=["GET", "POST"],
+        allow_methods=["GET", "POST", "PUT"],
         allow_headers=["Content-Type"],
     )
     api.include_router(health_router, prefix="/api")
     api.include_router(messaging_router, prefix="/api")
+    api.include_router(energy_router, prefix="/api")
 
     @api.websocket("/ws/telemetry")
     async def telemetry_socket(websocket: WebSocket):

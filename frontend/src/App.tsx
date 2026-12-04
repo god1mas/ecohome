@@ -4,6 +4,8 @@ import { Activity, BarChart3, CircleAlert, Clock3, Droplets, Fan, House, Leaf, L
 import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { API_BASE_URL } from './config'
 import { useEcoHome } from './hooks/useEcoHome'
+import { useEnergy } from './hooks/useEnergy'
+import { AutomationSettings, DeviceMode, EnergyPage } from './EnergyViews'
 import { DEVICES, ROOM_IDS, ROOMS, sampleAgeSeconds } from './lib/contract'
 import type { DeviceId, RoomId, Telemetry } from './lib/contract'
 
@@ -117,7 +119,7 @@ function Dashboard({ data, openDevices }: { data: Data; openDevices: () => void 
     <div><h2 className="mb-4 text-lg font-semibold">Tren telemetri</h2><div className="grid gap-4 xl:grid-cols-2"><Trend data={data} field="temperature_c" title="Suhu ruangan" unit="°C" /><Trend data={data} field="humidity_pct" title="Kelembapan ruangan" unit="%" /></div></div>
   </div>
 }
-function DeviceCard({ id, data }: { id: DeviceId; data: Data }) {
+function DeviceCard({ id, data, energy }: { id: DeviceId; data: Data; energy: ReturnType<typeof useEnergy> }) {
   const device = DEVICES[id]
   const sample = sampleOf(data, device.roomId)
   const fresh = data.liveRooms.includes(device.roomId)
@@ -128,28 +130,29 @@ function DeviceCard({ id, data }: { id: DeviceId; data: Data }) {
   const reason = !data.mqttConnected ? 'MQTT terputus' : !fresh ? 'Telemetri ruang tidak segar' : pending ? 'Menunggu konfirmasi ESP32' : null
   return <div className="flex min-w-0 items-start gap-3 rounded-xl border border-slate-200 p-4">
     <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-green-50 text-green-700"><Icon size={20} /></span>
-    <div className="min-w-0 flex-1"><p className="font-medium">{device.name}</p><p className="mt-0.5 text-xs text-slate-500">{device.watts} W · {state === null ? 'Status tidak tersedia' : state ? 'Menyala' : 'Mati'}</p>
+    <div className="min-w-0 flex-1"><p className="font-medium">{device.name}</p><p className="mt-0.5 text-xs text-slate-500">{device.watts} W · {state === null ? 'Status tidak tersedia' : state ? 'Menyala' : 'Mati'}</p><DeviceMode id={id} energy={energy} />
       {pending && <p role="status" className="mt-2 text-xs text-amber-700">Perintah dikirim · menunggu konfirmasi…</p>}
       {!pending && data.feedback[id] && <p role={data.feedback[id]?.tone === 'error' ? 'alert' : 'status'} className={'mt-2 text-xs ' + (data.feedback[id]?.tone === 'error' ? 'text-red-700' : 'text-green-700')}>{data.feedback[id]?.message}</p>}
       {reason && !pending && <p className="mt-2 text-xs text-slate-500">{reason}</p>}
     </div>
     <button type="button" role="switch" aria-label={device.name} aria-checked={state ?? false} disabled={disabled}
-      onClick={() => { if (state !== null) void data.send(id, !state) }}
+      onClick={() => { if (state !== null) { void data.send(id, !state); window.setTimeout(() => void energy.refresh(), 1000) } }}
       className={'relative mt-1 h-7 w-12 shrink-0 rounded-full transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-green-700 disabled:cursor-not-allowed disabled:opacity-50 ' + (state ? 'bg-green-700' : 'bg-slate-300')}>
       <span aria-hidden="true" className={'absolute top-1 h-5 w-5 rounded-full bg-white shadow-sm transition-transform ' + (state ? 'left-6' : 'left-1')} />
     </button>
   </div>
 }
-function Devices({ data }: { data: Data }) {
+function Devices({ data, energy }: { data: Data; energy: ReturnType<typeof useEnergy> }) {
   return <div className="space-y-6"><div><h2 className="text-2xl font-semibold">Perangkat</h2><p className="mt-2 text-sm text-slate-500">Kendalikan enam perangkat virtual. Status berubah setelah konfirmasi ESP32.</p></div>
+    <div className="rounded-xl border border-slate-200 bg-white p-4 text-sm text-slate-600">Otomasi {energy.data?.automation.enabled ? 'aktif' : 'nonaktif'}. Mode otomatis diatur per perangkat; kontrol manual mengembalikan perangkat ke mode manual.</div>
     {!data.mqttConnected && <div role="alert" className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">Broker MQTT tidak terhubung. Kontrol perangkat dinonaktifkan.</div>}
     <div className="grid gap-4 xl:grid-cols-2">{ROOM_IDS.map((roomId) => <section key={roomId} className="min-w-0 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
       <div className="mb-4 flex items-center justify-between gap-2"><h3 className="font-semibold">{ROOMS[roomId].name}</h3><span className={'text-xs ' + (data.liveRooms.includes(roomId) ? 'text-green-700' : 'text-slate-500')}>{data.liveRooms.includes(roomId) ? 'Data langsung' : 'Data tidak segar'}</span></div>
-      <div className="space-y-3">{(Object.keys(DEVICES) as DeviceId[]).filter((id) => DEVICES[id].roomId === roomId).map((id) => <DeviceCard key={id} id={id} data={data} />)}</div>
+      <div className="space-y-3">{(Object.keys(DEVICES) as DeviceId[]).filter((id) => DEVICES[id].roomId === roomId).map((id) => <DeviceCard key={id} id={id} data={data} energy={energy} />)}</div>
     </section>)}</div>
   </div>
 }
-function Settings({ data }: { data: Data }) {
+function Settings({ data, energy }: { data: Data; energy: ReturnType<typeof useEnergy> }) {
   const row = (label: string, value: string) => <div className="flex flex-wrap justify-between gap-2 border-b border-slate-100 py-3 last:border-0"><dt className="text-slate-500">{label}</dt><dd className="max-w-full break-all font-medium text-slate-800">{value}</dd></div>
   return <div className="space-y-6"><div><h2 className="text-2xl font-semibold">Pengaturan</h2><p className="mt-2 text-sm text-slate-500">Status sistem lokal dan panduan simulasi.</p></div>
     <div className="grid gap-4 xl:grid-cols-2">
@@ -165,21 +168,23 @@ function Settings({ data }: { data: Data }) {
         {row('Ambang kesegaran', '15 detik')}{row('Versi API', data.health?.version ?? '—')}
       </dl></section>
     </div>
+    {energy.error && <p role="alert" className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">Pengaturan energi tidak tersedia: {energy.error}</p>}
+    <AutomationSettings energy={energy} />
     <section className="rounded-2xl border border-green-100 bg-green-50 p-5 text-sm leading-relaxed text-green-900"><h3 className="mb-2 flex items-center gap-2 font-semibold"><Wifi size={18} />Wokwi di browser</h3>Chrome Incognito saat ini merupakan workaround simulasi ESP32 yang terbukti berfungsi. Penyebab masalah pada sesi browser biasa belum diketahui. Simpan kredensial MQTT hanya di berkas privat yang diabaikan Git.</section>
   </div>
 }
-function Placeholder({ type }: { type: 'energy' | 'advisor' }) {
-  const energy = type === 'energy'
+function Placeholder() {
   return <div className="grid min-h-[55vh] place-items-center"><section className="max-w-lg rounded-2xl border border-slate-200 bg-white p-8 text-center shadow-sm">
-    <span className="mx-auto mb-5 grid h-14 w-14 place-items-center rounded-2xl bg-green-50 text-green-700">{energy ? <BarChart3 size={26} /> : <Sparkles size={26} />}</span>
+    <span className="mx-auto mb-5 grid h-14 w-14 place-items-center rounded-2xl bg-green-50 text-green-700"><Sparkles size={26} /></span>
     <p className="mb-2 text-xs font-semibold uppercase tracking-[0.18em] text-green-700">Segera hadir</p>
-    <h2 className="text-2xl font-semibold">{energy ? 'Analisis Energi' : 'AI Advisor'}</h2>
-    <p className="mt-3 text-sm leading-relaxed text-slate-500">{energy ? 'Analisis pemakaian energi dijadwalkan pada Phase 05. Estimasi daya perangkat aktif sudah tersedia di Dashboard.' : 'Rekomendasi berbasis machine learning dijadwalkan pada Phase 06.'}</p>
+    <h2 className="text-2xl font-semibold">AI Advisor</h2>
+    <p className="mt-3 text-sm leading-relaxed text-slate-500">Rekomendasi berbasis machine learning dijadwalkan pada Phase 06.</p>
   </section></div>
 }
 export default function App() {
   const [page, setPage] = useState<Page>('dashboard')
   const data = useEcoHome()
+  const energy = useEnergy()
   return <div className="min-h-screen bg-slate-50 text-slate-900">
     <Navigation page={page} setPage={setPage} />
     <div className="min-w-0 lg:pl-60">
@@ -192,10 +197,10 @@ export default function App() {
       </header>
       <main className="mx-auto max-w-7xl px-4 pb-28 pt-7 sm:px-6 lg:px-8 lg:pb-10">
         {page === 'dashboard' && <Dashboard data={data} openDevices={() => setPage('devices')} />}
-        {page === 'devices' && <Devices data={data} />}
-        {page === 'energy' && <Placeholder type="energy" />}
-        {page === 'advisor' && <Placeholder type="advisor" />}
-        {page === 'settings' && <Settings data={data} />}
+        {page === 'devices' && <Devices data={data} energy={energy} />}
+        {page === 'energy' && <EnergyPage energy={energy} mqttConnected={data.mqttConnected} />}
+        {page === 'advisor' && <Placeholder />}
+        {page === 'settings' && <Settings data={data} energy={energy} />}
       </main>
     </div>
   </div>

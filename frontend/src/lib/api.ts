@@ -6,7 +6,7 @@ export class ApiError extends Error {
   constructor(public status: number, message: string) { super(message) }
 }
 
-async function request(path: string, init?: RequestInit): Promise<unknown> {
+export async function request(path: string, init?: RequestInit): Promise<unknown> {
   let response: Response
   try {
     response = await fetch(`${API_BASE_URL}${path}`, { cache: 'no-store', ...init })

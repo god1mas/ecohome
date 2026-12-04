@@ -25,6 +25,8 @@ class RuntimeState:
         self._snapshot_path = snapshot_path
         self._persistence_status = "disabled" if snapshot_path is None else "ok"
         self._listener: Callable[[dict], None] | None = None
+        self._telemetry_handler: Callable[[dict], None] | None = None
+        self._ack_handler: Callable[[dict], None] | None = None
         if snapshot_path is not None and snapshot_path.is_file():
             self._load_snapshot()
 
@@ -49,6 +51,16 @@ class RuntimeState:
     def set_listener(self, listener: Callable[[dict], None] | None):
         with self._lock:
             self._listener = listener
+
+    @property
+    def runtime_dir(self) -> Path | None:
+        return self._snapshot_path.parent if self._snapshot_path is not None else None
+
+    def set_processors(self, telemetry: Callable[[dict], None] | None,
+                       acknowledgement: Callable[[dict], None] | None):
+        with self._lock:
+            self._telemetry_handler = telemetry
+            self._ack_handler = acknowledgement
 
     @property
     def persistence_status(self) -> str:
@@ -79,13 +91,20 @@ class RuntimeState:
 
     def receive_telemetry(self, sample: Telemetry):
         record = sample.model_dump(mode="json")
-        record["received_at_utc"] = datetime.now(timezone.utc).isoformat()
         with self._lock:
+            current = self._rooms.get(sample.room_id)
+            if current and (current["sequence"], current["uptime_ms"]) == (sample.sequence, sample.uptime_ms):
+                return False
+            record["received_at_utc"] = datetime.now(timezone.utc).isoformat()
             self._rooms[sample.room_id] = record
             self._write_snapshot([self._rooms[room].copy() for room in ROOM_DEVICES if room in self._rooms])
             listener = self._listener
+            processor = self._telemetry_handler
         if listener is not None:
             listener(record.copy())
+        if processor is not None:
+            processor(record.copy())
+        return True
 
     def latest(self) -> list[dict]:
         with self._lock:
@@ -122,7 +141,10 @@ class RuntimeState:
             record = ack.model_dump(mode="json")
             record["received_at_utc"] = datetime.now(timezone.utc).isoformat()
             self._acks[command_id] = record
-            return True
+            processor = self._ack_handler
+        if processor is not None:
+            processor(record.copy())
+        return True
 
     def ack(self, command_id: str) -> dict | None:
         with self._lock:

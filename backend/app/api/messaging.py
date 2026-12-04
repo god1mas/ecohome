@@ -29,9 +29,11 @@ def latest(request: Request):
 
 @router.post("/commands", status_code=202)
 def send_command(command: CommandRequest, request: Request):
+    request.app.state.automation.manual_override(command.device_id)
     command_id = request.app.state.mqtt.publish_command(command)
     if command_id is None:
         raise HTTPException(status_code=503, detail="MQTT is not connected")
+    request.app.state.automation.note_manual(command_id, command.device_id, command.is_on)
     return {"command_id": command_id, "status": "published", "device_id": command.device_id,
             "is_on": command.is_on}
 
