@@ -2,7 +2,7 @@
 
 An academic AI-powered Smart Home and Energy Management System combining Wokwi ESP32 simulation, bidirectional MQTT, a local web app, and classical machine learning for energy waste detection and decision support across **three rooms and six virtual electronic devices**.
 
-**Current scope: Phase 06 local AI Advisor.** The Indonesian React interface monitors three rooms, controls six Wokwi devices through acknowledged commands, shows estimated energy and opt-in rule automation, and offers advisory Decision Tree recommendations based on fresh telemetry. The model is trained locally on explicitly synthetic scenarios; its held-out metrics do not establish real-world accuracy. See the [Phase 06 report](docs/verification/phase-06.md), [ML contract](docs/architecture/machine-learning.md), and [energy contract](docs/architecture/energy.md).
+**Current scope: Phase 07 academic MVP.** The Indonesian React interface monitors three rooms, controls six Wokwi devices through acknowledged commands, shows estimated energy and opt-in rule automation, and offers advisory Decision Tree recommendations based on fresh telemetry. The model is trained locally on explicitly synthetic scenarios; its held-out metrics do not establish real-world accuracy. See the [final verification](docs/verification/phase-07.md), [project summary](docs/project-summary.md), [demo guide](docs/demo-guide.md), and [troubleshooting](docs/troubleshooting.md). This prototype is not production-ready.
 
 ## Stack and architecture
 
@@ -82,6 +82,23 @@ Edit `VITE_API_BASE_URL` there and restart Vite. Default: `http://localhost:8000
 For MQTT, enter the **backend** account password locally in ignored `backend/.env.local` as `ECOHOME_MQTT_PASSWORD=...`. Leave it empty to run the API without broker access. The ignored firmware `firmware/secrets.h` holds the **ESP32** account password as `#define ECOHOME_MQTT_PASSWORD "..."`; only add that file to a private, unshared Wokwi project. Rotate prototype MQTT passwords before any use outside the academic demo and choose values distinct from public account names. Tracked `.example` files contain no password. `certs/emqx-ca.crt` is the public verified CA. Apply the exact [EMQX ACL rules](docs/architecture/mqtt.md) in the deployment console before treating the accounts as restricted. **Chrome Incognito worked for Wokwi WiFi in the verified run; the reason the ordinary Chrome session failed is unknown.**
 
 ## Run locally
+
+From the project root, start both services with the verified launcher. It uses the installed virtual environment and `npm.cmd`, binds to localhost only, and refuses occupied ports without stopping another process:
+
+```powershell
+Set-Location C:\Project\ecohome
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\start.ps1
+```
+
+Open `http://localhost:5173`. To stop **only** processes recorded by that launcher:
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\stop.ps1
+```
+
+The process-level execution-policy option does not change system policy. `data/runtime/launcher-session.json` and launcher logs are ignored. If a port is occupied by an existing manual EcoHome instance, stop its own terminal with Ctrl+C before starting the launcher. The launcher does not adopt or terminate it. If a previous launcher session remains, run `stop.ps1` first. The launcher does not use Uvicorn auto-reload; restart it after backend source changes.
+
+For separate development terminals, the existing commands remain available:
 
 Terminal 1:
 
@@ -192,10 +209,10 @@ The 120-minute MVP target is a planning timebox, not a completion claim. Reasses
 | 04 | Indonesian React monitoring/control dashboard, live charts, and browser verification | 20 |
 | 05 | Estimated energy, bounded history, simulation tariff, rule automation | 15 |
 | 06 | Synthetic data, baseline ML training, inference and waste detection | 20 |
-| 07 | Decision support integration and end-to-end scenarios | 10 |
-| 08 | Final verification, storage review, academic docs and demo | 10 |
+| 07 | Final integration, launcher, regression, academic docs and demo | 10 |
+| 08 | Reserved follow-up beyond the requested academic MVP; not implemented | 10 |
 
-Firmware and private Wokwi steps: [firmware/README.md](firmware/README.md). Contracts: [telemetry](docs/architecture/telemetry.md), [MQTT](docs/architecture/mqtt.md), [energy](docs/architecture/energy.md), and [machine learning](docs/architecture/machine-learning.md). Static checks: `python scripts/verify-firmware.py` and `python scripts/verify-mqtt.py`; authenticated ACL checks: `.\backend\.venv\Scripts\python.exe scripts/probe-mqtt-acl-matrix.py`. Verification: [docs/verification/phase-06.md](docs/verification/phase-06.md). Stop after Phase 06. [AGENTS.md](AGENTS.md) contains persistent requirements.
+Firmware and private Wokwi steps: [firmware/README.md](firmware/README.md). Contracts: [telemetry](docs/architecture/telemetry.md), [MQTT](docs/architecture/mqtt.md), [energy](docs/architecture/energy.md), and [machine learning](docs/architecture/machine-learning.md). Static checks: `python scripts/verify-firmware.py` and `python scripts/verify-mqtt.py`; authenticated ACL checks: `.\backend\.venv\Scripts\python.exe scripts/probe-mqtt-acl-matrix.py`. Verification: [docs/verification/phase-07.md](docs/verification/phase-07.md). Stop after Phase 07. [AGENTS.md](AGENTS.md) contains persistent requirements.
 
 ## References
 

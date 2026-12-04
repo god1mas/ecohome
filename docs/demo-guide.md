@@ -1,0 +1,14 @@
+# EcoHome five-minute academic demonstration
+
+Prepare the demo before the timer: use the private Wokwi project in **Chrome Incognito** with its unshared secret, verify the existing EMQX ACL/TLS setup, generate/train the local model if this is a fresh clone, and start both services with `powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\start.ps1` from `C:\Project\ecohome`. Check `http://localhost:8000/api/status` for MQTT connected, four confirmed subscriptions, and three fresh rooms. Open `http://localhost:5173`. Keep automation disabled and all six devices OFF initially. Do not show passwords or private Wokwi secrets on screen.
+
+| Time | Demonstration | Evidence to point out |
+| --- | --- | --- |
+| 0:00–0:45 | Show the Wokwi circuit and three grouped rooms, then the Dashboard. | Nine sensors, six LED outputs, three fresh room cards, distinct API/MQTT/IoT indicators and live WebSocket readings. |
+| 0:45–1:30 | Change one Wokwi room sensor and observe the Dashboard; open **Perangkat** and turn the living-room lamp ON then OFF. | Fresh reading changes; HTTP publication is followed by a matching ack and physical LED state. |
+| 1:30–2:15 | Open **Energi**. Keep a device ON across at least two stable five-second telemetry samples if time permits, then OFF. | Rated power, accounted duration, real hourly kWh/cost, and simulation tariff. Explain `W × seconds / 3,600,000` and unknown/offline intervals. |
+| 2:15–3:10 | With living-room temperature ≤26°C, manually turn its AC ON; enable automation for that AC in **Pengaturan/Perangkat**. | Automation publishes OFF; compare activity command ID with matching ESP32 ack and blue LED. Restore automation to disabled/manual. |
+| 3:10–4:20 | With living-room light about 500 lux, turn its lamp ON; open **AI Advisor** and apply the OFF suggestion. | Actual sensor observation, Decision Tree score marked uncalibrated, hypothetical one-hour savings, ack, yellow LED OFF and decision history. Repeat ON and dismiss if time allows. |
+| 4:20–5:00 | Show model evaluation and limitations, then stop services with `powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\stop.ps1` if the demo is ending. | 10,000 **synthetic** rows, grouped split, accuracy 0.9965 and class-1 F1 0.992072; explain that these do not establish real-world validity or measured savings. |
+
+Wokwi and network latency may lengthen a command beyond the suggested segment. Wait for fresh telemetry and matching positive acknowledgment rather than claiming an action succeeded on HTTP 202 alone. If a room becomes stale, show that its controls/AI actions pause, then resume when it is fresh. Always leave devices OFF and automation settings restored after testing. The Phase 07 evidence and pending checks are in [phase-07.md](verification/phase-07.md).
