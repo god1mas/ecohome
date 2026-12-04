@@ -2,7 +2,7 @@
 
 An academic AI-powered Smart Home and Energy Management System combining Wokwi ESP32 simulation, bidirectional MQTT, a local web app, and classical machine learning for energy waste detection and decision support across **three rooms and six virtual electronic devices**.
 
-**Current scope: Phase 03 integration.** The frontend remains a placeholder. FastAPI exposes broker/subscription status, three-room freshness, latest telemetry, commands/acks, and a telemetry WebSocket. Accepted samples also write one bounded local JSON snapshot. A private Wokwi run has delivered all three rooms and an acknowledged living-room lamp command through the TLS broker; the [Phase 03 report](docs/verification/phase-03.md) separates direct checks from user-confirmed browser observations. Historical persistence, charts, and ML behavior are future work.
+**Current scope: Phase 04 dashboard.** The Indonesian React interface monitors three rooms, shows live-only sensor metrics and estimated active device power, charts real samples held in browser memory, and controls six Wokwi devices through acknowledged commands. FastAPI exposes broker/subscription status, room freshness, latest telemetry, commands/acks, and a telemetry WebSocket. Accepted samples also write one bounded local JSON snapshot. See the [Phase 04 report](docs/verification/phase-04.md) for direct browser and live integration evidence. Historical energy analysis and ML behavior remain future work.
 
 ## Stack and architecture
 
@@ -19,21 +19,21 @@ An academic AI-powered Smart Home and Energy Management System combining Wokwi E
 flowchart LR
   W[Wokwi ESP32] <-->|telemetry / commands| M[Online MQTT broker]
   M <-->|Paho MQTT| B[FastAPI localhost:8000]
-  B <-->|HTTP API| F[React localhost:5173]
+  B <-->|HTTP + WebSocket| F[React localhost:5173]
   B <--> D[Latest telemetry JSON snapshot]
   B -. later .-> I[Local ML inference]
   T[Synthetic data + training] -. later .-> A[Local model artifacts]
   A -. later .-> I
 ```
 
-Phase 03 implements the Wokwi ↔ MQTT ↔ FastAPI path and minimal HTTP/WebSocket inspection and command endpoints. The React placeholder does not yet consume telemetry or issue commands. FastAPI validates broker messages and keeps latest samples/acks in memory; it atomically saves only the three latest room samples to local JSON. Historical persistence and inference are later phases.
+Phase 03 implements the Wokwi ↔ MQTT ↔ FastAPI path; Phase 04 connects React to those HTTP and WebSocket contracts. FastAPI validates broker messages and keeps latest samples/acks in memory; it atomically saves only the three latest room samples to local JSON. The browser keeps at most 90 recent telemetry samples for charts, with no fabricated or persisted history. Historical energy persistence and inference are later phases.
 
 `data/runtime/latest-telemetry.json` is an ignored, bounded snapshot of at most three accepted room samples. `data/synthetic/` will hold training CSV; `ml/training/` will hold scripts; `ml/models/` will hold serialized models. No historical CSV, database, or ML persistence exists yet.
 
 ## Layout
 
 ```text
-frontend/                 React + Vite application
+frontend/                 React + Vite dashboard, typed API, WebSocket, device controls
 backend/
   app/main.py             Application assembly
   app/api/                Health, status, rooms and messaging routes
@@ -99,6 +99,10 @@ npm.cmd run dev
 
 Open **http://localhost:5173**. API docs: http://localhost:8000/docs. Both servers bind to loopback. Vite fails on port conflicts instead of silently changing ports. Ctrl+C stops each server. Optional `scripts/run-backend.ps1` and `scripts/run-frontend.ps1` wrap these commands where script execution is permitted.
 
+The Dashboard distinguishes API availability, MQTT connection, and fresh ESP32 telemetry. A room is live only when its backend receipt timestamp is at most 15 seconds old and the API/MQTT path is connected. The interface updates this age every second, uses WebSocket events with an eight-second HTTP fallback, and reconnects WebSocket after interruption. Sensor averages use only valid fresh values; active power is an estimate from rated watts and confirmed device states, not a meter reading. Energy and AI Advisor remain placeholders for later phases.
+
+In **Perangkat**, six switches are grouped by room. A switch is disabled if its room is stale, MQTT is disconnected, or its previous command is pending. HTTP 202 means the MQTT message was published; the UI waits up to 15 seconds for a matching ESP32 acknowledgment before showing success. A missing acknowledgment shows a timeout. **Pengaturan** displays system status and the Chrome Incognito Wokwi workaround without exposing credentials.
+
 ```powershell
 Invoke-RestMethod http://localhost:8000/api/health
 ```
@@ -151,13 +155,13 @@ The 120-minute MVP target is a planning timebox, not a completion claim. Reasses
 | 01 | Setup, architecture, placeholder, healthy API, verified tools/storage | 20 |
 | 02 | Three rooms, six devices, message contracts, Wokwi simulation | 10 |
 | 03 | Bidirectional MQTT telemetry/commands and connection lifecycle | 15 |
-| 04 | Device APIs, state services, bounded local CSV/JSON persistence | 20 |
-| 05 | React monitoring/control UI and energy charts | 15 |
+| 04 | Indonesian React monitoring/control dashboard, live charts, and browser verification | 20 |
+| 05 | Energy analysis and bounded local historical persistence | 15 |
 | 06 | Synthetic data, baseline ML training, inference and waste detection | 20 |
 | 07 | Decision support integration and end-to-end scenarios | 10 |
 | 08 | Final verification, storage review, academic docs and demo | 10 |
 
-Phase 03 files and manual simulation steps: [firmware/README.md](firmware/README.md). Contracts: [telemetry](docs/architecture/telemetry.md) and [MQTT](docs/architecture/mqtt.md). Static checks: `python scripts/verify-firmware.py` and `python scripts/verify-mqtt.py`; authenticated ACL checks: `.\backend\.venv\Scripts\python.exe scripts/probe-mqtt-acl-matrix.py`. Verification: [docs/verification/phase-03.md](docs/verification/phase-03.md). Stop after Phase 03. [AGENTS.md](AGENTS.md) contains persistent requirements.
+Firmware and private Wokwi steps: [firmware/README.md](firmware/README.md). Contracts: [telemetry](docs/architecture/telemetry.md) and [MQTT](docs/architecture/mqtt.md). Static checks: `python scripts/verify-firmware.py` and `python scripts/verify-mqtt.py`; authenticated ACL checks: `.\backend\.venv\Scripts\python.exe scripts/probe-mqtt-acl-matrix.py`. Verification: [docs/verification/phase-04.md](docs/verification/phase-04.md). Stop after Phase 04. [AGENTS.md](AGENTS.md) contains persistent requirements.
 
 ## References
 

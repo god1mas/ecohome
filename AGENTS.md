@@ -3,7 +3,7 @@
 - Academic AI-powered Smart Home and Energy Management System. Overall MVP planning timebox: 120 minutes.
 - Windows 11 and PowerShell. Reuse existing Node.js, npm, Python, and Git. Prefer `npm.cmd` when PowerShell blocks `npm.ps1`; invoke virtual environment Python directly without activation.
 - Scope remains exactly three rooms and six virtual electronic devices with IDs and powers in `docs/architecture/telemetry.md`.
-- Architecture: Wokwi ESP32 <-> existing EMQX MQTT broker <-> local FastAPI <-> React. Telemetry travels toward React; commands travel back toward ESP32. React integration is later.
+- Architecture: Wokwi ESP32 <-> existing EMQX MQTT broker <-> local FastAPI <-> React. Telemetry travels toward React; acknowledged commands travel back toward ESP32.
 - Localhost only; Wokwi and the existing online MQTT broker are the only intended runtime exceptions. Dependency downloads are setup operations.
 - No database, web-app authentication, Docker, cloud deployment, local LLM, global installations, or unnecessary UI packages. The existing EMQX deployment uses separate MQTT account authentication.
 - Local CSV/JSON persistence and model files only. Do not commit runtime data, credentials, dependencies, virtual environments, or builds.
@@ -15,11 +15,11 @@
 
 ## Phase boundary
 
-Phases 01, 02, and 03 were explicitly requested. Phase 03 integration debugging also authorizes status/rooms endpoints, WebSocket telemetry updates, and one bounded latest-telemetry JSON snapshot so broker reception can be verified. Browser-based Wokwi works in Chrome Incognito in the confirmed manual run; the reason ordinary browsing failed is unknown. Historical CSV/JSON persistence, synthetic data, ML training/inference, and dashboard behavior are Phase 04 or later and require a later explicit request. Stop after Phase 03; never advance automatically.
+Phases 01–04 were explicitly requested. Phase 03 implemented status/rooms endpoints, WebSocket telemetry, command acknowledgments, and one bounded latest-telemetry JSON snapshot. Phase 04 implements the Indonesian React dashboard, six device controls, fresh-only metrics, and in-memory session charts. Browser-based Wokwi works in Chrome Incognito; the reason ordinary browsing failed is unknown. Historical CSV persistence, synthetic data, ML training/inference, and energy/advisor features remain later phases requiring explicit requests. Stop after Phase 04; never advance automatically.
 
 ## Structure
 
-- `frontend/`: React, Vite, TypeScript, Tailwind CSS, Lucide React, Recharts. Backend URL uses `VITE_API_BASE_URL` with a localhost default.
+- `frontend/`: React, Vite, TypeScript, Tailwind CSS, Lucide React, Recharts. Backend URL uses `VITE_API_BASE_URL` with a localhost default. API and WebSocket data are validated; HTTP polling is a fallback. Treat a room as live only when backend and MQTT are connected and its receipt timestamp is at most 15 seconds old. Recalculate freshness each second; disable controls on stale or disconnected data. HTTP 202 is publication, not execution; show success only after a matching positive acknowledgment.
 - `backend/app/api/`: routes; `schemas/`: contracts; `core/`: configuration; `mqtt/`: TLS broker bridge; `services/`: bounded state, latest-telemetry snapshot and WebSocket events; `ml/`: future inference.
 - `firmware/`: Wokwi DevKit V1 diagram, sketch, libraries and browser instructions; `data/runtime/`: ignored latest-telemetry snapshot; `data/synthetic/`: future data; `ml/models/`, `ml/training/`: future model artifacts and training code.
 - `scripts/`: local helpers; `docs/verification/`: evidence and limitations.
@@ -27,4 +27,4 @@ Phases 01, 02, and 03 were explicitly requested. Phase 03 integration debugging 
 
 ## Verification
 
-For Phase 03, run `python scripts/verify-firmware.py`, `python scripts/verify-mqtt.py`, and the authenticated ACL matrix when local credentials are available; repeat frontend typecheck/build/lint and backend dependency/health/pytest checks; inspect Git and storage. Record direct observations separately from user-confirmed manual evidence in `docs/verification/phase-03.md`. Before staging, audit every eligible source file for secret files, nonblank password assignments, private keys, and tokens without printing values; public account-name references may remain. Never mark unexecuted checks PASS. Stop at the requested phase boundary.
+For Phase 04, run frontend typecheck/build/lint, backend tests and dependency check, local API health, and storage audit. Verify dashboard loading, offline/stale states, responsive widths, WebSocket updates and reconnection, HTTP fallback, and command acknowledgments using the installed browser when possible; do not add a browser-testing framework. Record direct observations separately from user-confirmed manual evidence in `docs/verification/phase-04.md`. Before staging, audit every eligible source file for secret files, nonblank password assignments, private keys, and tokens without printing values; public account-name references may remain. Never mark unexecuted checks PASS. Stop after Phase 04.
