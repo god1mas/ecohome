@@ -8,6 +8,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.api.health import router as health_router
 from app.api.messaging import router as messaging_router
 from app.api.energy import router as energy_router
+from app.api.advisor import router as advisor_router
 from app.core.config import frontend_origin
 from app.core.mqtt_config import MqttConfig, ROOT, mqtt_config
 from app.mqtt.bridge import MqttBridge
@@ -15,6 +16,7 @@ from app.services.events import TelemetryEvents
 from app.services.state import RuntimeState
 from app.services.energy import EnergyService
 from app.services.automation import AutomationService
+from app.services.advisor import AdvisorService
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -39,10 +41,15 @@ def create_app(config: MqttConfig | None = None, state: RuntimeState | None = No
     api.state.automation = AutomationService(
         api.state.runtime.runtime_dir, api.state.energy,
         api.state.mqtt.publish_command, lambda: api.state.mqtt.status == "connected")
+    api.state.advisor = AdvisorService(api.state.runtime.runtime_dir, ROOT / "ml/models",
+                                       api.state.runtime, api.state.mqtt, api.state.energy, api.state.automation)
     def process_telemetry(record: dict) -> None:
         api.state.energy.ingest(record)
         api.state.automation.evaluate(record)
-    api.state.runtime.set_processors(process_telemetry, api.state.automation.on_ack)
+    def process_ack(record: dict) -> None:
+        api.state.automation.on_ack(record)
+        api.state.advisor.on_ack(record)
+    api.state.runtime.set_processors(process_telemetry, process_ack)
     api.add_middleware(
         CORSMiddleware,
         allow_origins=[frontend_origin()],
@@ -53,6 +60,7 @@ def create_app(config: MqttConfig | None = None, state: RuntimeState | None = No
     api.include_router(health_router, prefix="/api")
     api.include_router(messaging_router, prefix="/api")
     api.include_router(energy_router, prefix="/api")
+    api.include_router(advisor_router, prefix="/api")
 
     @api.websocket("/ws/telemetry")
     async def telemetry_socket(websocket: WebSocket):
@@ -78,7 +86,7 @@ def create_app(config: MqttConfig | None = None, state: RuntimeState | None = No
                         if not task.done():
                             task.cancel()
                     await asyncio.gather(incoming, outgoing, return_exceptions=True)
-        except WebSocketDisconnect:
+        except (WebSocketDisconnect, asyncio.CancelledError):
             pass
         finally:
             api.state.events.unsubscribe(queue)

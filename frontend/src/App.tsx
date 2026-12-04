@@ -5,6 +5,8 @@ import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YA
 import { API_BASE_URL } from './config'
 import { useEcoHome } from './hooks/useEcoHome'
 import { useEnergy } from './hooks/useEnergy'
+import { useAdvisor } from './hooks/useAdvisor'
+import { AdvisorPage } from './AdvisorPage'
 import { AutomationSettings, DeviceMode, EnergyPage } from './EnergyViews'
 import { DEVICES, ROOM_IDS, ROOMS, sampleAgeSeconds } from './lib/contract'
 import type { DeviceId, RoomId, Telemetry } from './lib/contract'
@@ -173,18 +175,11 @@ function Settings({ data, energy }: { data: Data; energy: ReturnType<typeof useE
     <section className="rounded-2xl border border-green-100 bg-green-50 p-5 text-sm leading-relaxed text-green-900"><h3 className="mb-2 flex items-center gap-2 font-semibold"><Wifi size={18} />Wokwi di browser</h3>Chrome Incognito saat ini merupakan workaround simulasi ESP32 yang terbukti berfungsi. Penyebab masalah pada sesi browser biasa belum diketahui. Simpan kredensial MQTT hanya di berkas privat yang diabaikan Git.</section>
   </div>
 }
-function Placeholder() {
-  return <div className="grid min-h-[55vh] place-items-center"><section className="max-w-lg rounded-2xl border border-slate-200 bg-white p-8 text-center shadow-sm">
-    <span className="mx-auto mb-5 grid h-14 w-14 place-items-center rounded-2xl bg-green-50 text-green-700"><Sparkles size={26} /></span>
-    <p className="mb-2 text-xs font-semibold uppercase tracking-[0.18em] text-green-700">Segera hadir</p>
-    <h2 className="text-2xl font-semibold">AI Advisor</h2>
-    <p className="mt-3 text-sm leading-relaxed text-slate-500">Rekomendasi berbasis machine learning dijadwalkan pada Phase 06.</p>
-  </section></div>
-}
 export default function App() {
   const [page, setPage] = useState<Page>('dashboard')
   const data = useEcoHome()
   const energy = useEnergy()
+  const advisor = useAdvisor()
   return <div className="min-h-screen bg-slate-50 text-slate-900">
     <Navigation page={page} setPage={setPage} />
     <div className="min-w-0 lg:pl-60">
@@ -199,7 +194,7 @@ export default function App() {
         {page === 'dashboard' && <Dashboard data={data} openDevices={() => setPage('devices')} />}
         {page === 'devices' && <Devices data={data} energy={energy} />}
         {page === 'energy' && <EnergyPage energy={energy} mqttConnected={data.mqttConnected} />}
-        {page === 'advisor' && <Placeholder />}
+        {page === 'advisor' && <AdvisorPage advisor={advisor} home={data} />}
         {page === 'settings' && <Settings data={data} energy={energy} />}
       </main>
     </div>

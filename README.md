@@ -2,7 +2,7 @@
 
 An academic AI-powered Smart Home and Energy Management System combining Wokwi ESP32 simulation, bidirectional MQTT, a local web app, and classical machine learning for energy waste detection and decision support across **three rooms and six virtual electronic devices**.
 
-**Current scope: Phase 05 energy management.** The Indonesian React interface monitors three rooms, controls six Wokwi devices through acknowledged commands, and shows estimated energy, cost, operating duration, and real hourly history. FastAPI calculates from validated telemetry, persists bounded local CSV/JSON, and offers opt-in rule automation per device. See the [Phase 05 report](docs/verification/phase-05.md) and [energy contract](docs/architecture/energy.md). Machine learning remains Phase 06.
+**Current scope: Phase 06 local AI Advisor.** The Indonesian React interface monitors three rooms, controls six Wokwi devices through acknowledged commands, shows estimated energy and opt-in rule automation, and offers advisory Decision Tree recommendations based on fresh telemetry. The model is trained locally on explicitly synthetic scenarios; its held-out metrics do not establish real-world accuracy. See the [Phase 06 report](docs/verification/phase-06.md), [ML contract](docs/architecture/machine-learning.md), and [energy contract](docs/architecture/energy.md).
 
 ## Stack and architecture
 
@@ -11,7 +11,7 @@ An academic AI-powered Smart Home and Energy Management System combining Wokwi E
 | UI | React, Vite, TypeScript, Tailwind CSS; Lucide React and Recharts installed |
 | API | Python, FastAPI, Uvicorn |
 | Messaging | Wokwi ESP32, EMQX TLS MQTT, Paho MQTT and PubSubClient |
-| Future ML/data | NumPy, Pandas, Scikit-learn, Joblib |
+| ML/data | NumPy, Pandas, Scikit-learn Decision Tree, Joblib |
 | Verification | TypeScript, ESLint, Pytest, HTTPX |
 | Persistence | Local CSV/JSON and model artifacts; no database |
 
@@ -21,14 +21,14 @@ flowchart LR
   M <-->|Paho MQTT| B[FastAPI localhost:8000]
   B <-->|HTTP + WebSocket| F[React localhost:5173]
   B <--> D[Bounded local CSV/JSON energy ledger]
-  B -. later .-> I[Local ML inference]
-  T[Synthetic data + training] -. later .-> A[Local model artifacts]
-  A -. later .-> I
+  B --> I[Local advisory inference]
+  T[Synthetic data + training] --> A[Local model artifact]
+  A --> I
 ```
 
-Phase 03 implements the Wokwi–MQTT–FastAPI path; Phase 04 connects React to HTTP and WebSocket. Phase 05 adds conservative estimated energy accounting, bounded CSV/JSON history, configurable simulation tariff, and disabled-by-default automation. The browser keeps at most 90 recent telemetry samples for sensor charts. The energy chart uses only persisted real hourly aggregates. Machine learning and inference remain later phases.
+Phase 03 implements the Wokwi–MQTT–FastAPI path; Phase 04 connects React to HTTP and WebSocket. Phase 05 adds conservative estimated energy accounting, bounded CSV/JSON history, configurable simulation tariff, and disabled-by-default automation. Phase 06 adds reproducible synthetic training and fresh-only local AI advice. The browser keeps at most 90 recent telemetry samples for sensor charts. The energy chart uses only persisted real hourly aggregates. AI recommendations are advisory and require user action.
 
-`data/runtime/` contains ignored latest telemetry, bounded energy/usage CSV, and small JSON settings, activity, and metadata files. `data/synthetic/` will hold training CSV; `ml/training/` will hold scripts; `ml/models/` will hold serialized models. No database or ML persistence exists yet.
+`data/runtime/` contains ignored latest telemetry, bounded energy/usage CSV, small JSON settings/activity files, and bounded recommendation decisions. `data/synthetic/` holds generated synthetic CSV; `ml/training/` contains reproducible scripts; `ml/models/` holds the ignored local model, metadata and tree exports. Generated data and artifacts are recreated locally and never committed.
 
 ## Layout
 
@@ -36,21 +36,21 @@ Phase 03 implements the Wokwi–MQTT–FastAPI path; Phase 04 connects React to 
 frontend/                 React + Vite dashboard, typed API, WebSocket, device controls
 backend/
   app/main.py             Application assembly
-  app/api/                Health, messaging, energy and automation routes
+  app/api/                Health, messaging, energy, automation and AI routes
   app/core/               Configuration
   app/schemas/            Response contracts
   app/mqtt/               TLS MQTT bridge
-  app/services/           Bounded state, energy ledger, automation and WebSocket fan-out
-  app/ml/                 Reserved for inference
-  tests/                  Health, MQTT, persistence, automation and WebSocket checks
+  app/services/           Bounded state, energy ledger, automation, AI advice and WebSocket fan-out
+  app/ml/                 Shared training/inference feature contract
+  tests/                  Health, MQTT, persistence, automation, AI and WebSocket checks
   requirements.txt        Direct dependencies
   requirements-lock.txt   Full tested environment
 firmware/                 Browser Wokwi circuit, TLS MQTT sketch, libraries, instructions
 certs/emqx-ca.crt         Public root CA used for broker TLS verification
 data/runtime/             Bounded CSV/JSON runtime data (ignored)
 data/synthetic/           Generated training data (ignored)
-ml/models/                Generated models (ignored)
-ml/training/              Reserved for training scripts
+ml/models/                Generated model, metadata and tree exports (ignored)
+ml/training/              Deterministic generator and grouped trainer
 docs/architecture/        Telemetry, MQTT contract and proposed broker ACL
 docs/verification/        Verification evidence
 scripts/                  Launch and storage helpers
@@ -99,11 +99,33 @@ npm.cmd run dev
 
 Open **http://localhost:5173**. API docs: http://localhost:8000/docs. Both servers bind to loopback. Vite fails on port conflicts instead of silently changing ports. Ctrl+C stops each server. Optional `scripts/run-backend.ps1` and `scripts/run-frontend.ps1` wrap these commands where script execution is permitted.
 
-The Dashboard distinguishes API availability, MQTT connection, and fresh ESP32 telemetry. A room is live only when its backend receipt timestamp is at most 15 seconds old and the API/MQTT path is connected. The interface updates this age every second, uses WebSocket events with an eight-second HTTP fallback, and reconnects WebSocket after interruption. Sensor averages use only valid fresh values; active power is an estimate from rated watts and confirmed device states, not a meter reading. AI Advisor remains a Phase 06 placeholder.
+The Dashboard distinguishes API availability, MQTT connection, and fresh ESP32 telemetry. A room is live only when its backend receipt timestamp is at most 15 seconds old and the API/MQTT path is connected. The interface updates this age every second, uses WebSocket events with an eight-second HTTP fallback, and reconnects WebSocket after interruption. Sensor averages use only valid fresh values; active power is an estimate from rated watts and confirmed device states, not a meter reading. AI Advisor shows current local model predictions only for fresh, valid rooms; it polls every five seconds and hides stale recommendations.
 
 In **Perangkat**, six switches are grouped by room with manual/automatic mode selectors. A switch is disabled if its room is stale, MQTT is disconnected, or its previous command is pending. HTTP 202 means the MQTT message was published; the UI waits up to 15 seconds for a matching ESP32 acknowledgment before showing success. A missing acknowledgment shows a timeout. A manual switch command sets that device to manual mode. **Energi** shows estimated current power, daily kWh/cost, actual accounted hourly buckets, device/room breakdown, operating duration and the configurable simulation tariff. **Pengaturan** displays system status, opt-in automation rules, recent activity, and the Chrome Incognito Wokwi workaround without exposing credentials.
 
 Energy estimates exclude unknown/offline intervals and never claim measured consumption or an official PLN rate. Automation starts disabled, requires an automatic device mode, and uses only fresh telemetry while MQTT is connected. Its hysteresis, cooldown, pending acknowledgments, and local storage are documented in [energy.md](docs/architecture/energy.md).
+
+Generate and train the local Phase 06 model from the project root, then restart the backend. This uses the existing Python environment and writes only ignored local files:
+
+```powershell
+.\backend\.venv\Scripts\python.exe ml/training/generate.py
+.\backend\.venv\Scripts\python.exe ml/training/train.py
+```
+
+The generator creates exactly 10,000 **synthetic** device observations in `data/synthetic/device-scenarios.csv`; training groups by scenario with 8,000 train and 2,000 held-out test rows. The model, SHA256 metadata, and readable tree exports appear under `ml/models/`. A fresh clone shows the model as unavailable until these commands run. The resulting model has no calibrated confidence score, cannot prove human absence from PIR data, and is not a validated household energy-saving policy. Details and actual metrics are in [machine-learning.md](docs/architecture/machine-learning.md).
+
+With Wokwi running, open **AI Advisor** to see predictions, supporting sensor readings, potential one-hour savings, and decision history. `Terapkan: matikan` sends an OFF command and waits for a matching positive ESP32 acknowledgment; HTTP 202 alone means only publication. The service rechecks freshness, device ON state, MQTT connection, pending commands and automation conflict. `Tutup saran` suppresses the current suggestion until that device goes OFF or its prediction becomes normal. A missing model yields no substitute rule prediction. Both actions are user initiated; AI never sends autonomous commands.
+
+Phase 06 API examples:
+
+```powershell
+Invoke-RestMethod http://localhost:8000/api/ai/model
+Invoke-RestMethod http://localhost:8000/api/ai/recommendations
+Invoke-RestMethod http://localhost:8000/api/ai/history
+# Only while a current actionable recommendation exists:
+# Invoke-RestMethod -Method Post http://localhost:8000/api/ai/recommendations/living-room-lamp/apply
+# Invoke-RestMethod -Method Post http://localhost:8000/api/ai/recommendations/living-room-lamp/dismiss
+```
 
 ```powershell
 Invoke-RestMethod http://localhost:8000/api/health
@@ -173,7 +195,7 @@ The 120-minute MVP target is a planning timebox, not a completion claim. Reasses
 | 07 | Decision support integration and end-to-end scenarios | 10 |
 | 08 | Final verification, storage review, academic docs and demo | 10 |
 
-Firmware and private Wokwi steps: [firmware/README.md](firmware/README.md). Contracts: [telemetry](docs/architecture/telemetry.md), [MQTT](docs/architecture/mqtt.md), and [energy](docs/architecture/energy.md). Static checks: `python scripts/verify-firmware.py` and `python scripts/verify-mqtt.py`; authenticated ACL checks: `.\backend\.venv\Scripts\python.exe scripts/probe-mqtt-acl-matrix.py`. Verification: [docs/verification/phase-05.md](docs/verification/phase-05.md). Stop after Phase 05. [AGENTS.md](AGENTS.md) contains persistent requirements.
+Firmware and private Wokwi steps: [firmware/README.md](firmware/README.md). Contracts: [telemetry](docs/architecture/telemetry.md), [MQTT](docs/architecture/mqtt.md), [energy](docs/architecture/energy.md), and [machine learning](docs/architecture/machine-learning.md). Static checks: `python scripts/verify-firmware.py` and `python scripts/verify-mqtt.py`; authenticated ACL checks: `.\backend\.venv\Scripts\python.exe scripts/probe-mqtt-acl-matrix.py`. Verification: [docs/verification/phase-06.md](docs/verification/phase-06.md). Stop after Phase 06. [AGENTS.md](AGENTS.md) contains persistent requirements.
 
 ## References
 
