@@ -22,6 +22,7 @@ from app.services.automation import AutomationService
 from app.services.advisor import AdvisorService
 from app.services.clock import VirtualClock
 from app.services.schedule import ScheduleService
+from app.services.virtual_energy import VirtualEnergyService
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -33,6 +34,8 @@ async def lifespan(app: FastAPI):
             mode = app.state.runtime.confirmed_sensor_mode()
             connected = app.state.mqtt.status == "connected"
             snapshot = app.state.clock.snapshot(mode, mode != "unknown" and connected)
+            if not (snapshot["mode"] == "simulation" and snapshot["ready"] and snapshot["playing"]):
+                app.state.virtual_energy.interrupt()
             app.state.schedule.tick(snapshot, app.state.runtime.rooms(), connected)
             await asyncio.sleep(1)
     clock_task = asyncio.create_task(tick_clock())
@@ -52,8 +55,12 @@ def create_app(config: MqttConfig | None = None, state: RuntimeState | None = No
     api.state.events = TelemetryEvents()
     api.state.mqtt = MqttBridge(config if config is not None else mqtt_config(), api.state.runtime)
     api.state.energy = EnergyService(api.state.runtime.runtime_dir)
+    api.state.virtual_energy = VirtualEnergyService(api.state.runtime.runtime_dir, api.state.energy.tariff)
     api.state.clock = VirtualClock(api.state.runtime.runtime_dir / "virtual-clock.json" if api.state.runtime.runtime_dir else None)
-    api.state.mqtt.on_disconnect = api.state.energy.mark_disconnected
+    def on_disconnect():
+        api.state.energy.mark_disconnected()
+        api.state.virtual_energy.interrupt()
+    api.state.mqtt.on_disconnect = on_disconnect
     api.state.automation = AutomationService(
         api.state.runtime.runtime_dir, api.state.energy,
         api.state.mqtt.publish_command, lambda: api.state.mqtt.status == "connected")
@@ -63,7 +70,14 @@ def create_app(config: MqttConfig | None = None, state: RuntimeState | None = No
                                        api.state.runtime, api.state.mqtt, api.state.energy, api.state.automation,
                                        api.state.schedule)
     def process_telemetry(record: dict) -> None:
-        api.state.energy.ingest(record)
+        if record.get("sensor_mode") == "simulation":
+            api.state.energy.mark_disconnected()
+            mode = api.state.runtime.confirmed_sensor_mode()
+            snapshot = api.state.clock.snapshot(mode, mode == "simulation" and api.state.mqtt.status == "connected")
+            api.state.virtual_energy.ingest(record, snapshot)
+        else:
+            api.state.virtual_energy.interrupt()
+            api.state.energy.ingest(record)
         api.state.automation.evaluate(record)
     def process_ack(record: dict) -> None:
         api.state.automation.on_ack(record)

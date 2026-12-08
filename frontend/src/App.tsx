@@ -202,7 +202,7 @@ export default function App() {
         {page === 'dashboard' && <Dashboard data={data} openDevices={() => setPage('devices')} />}
         {page === 'rooms' && <RoomExperience home={data} simulation={simulation} advisor={advisor} />}
         {page === 'devices' && <Devices data={data} energy={energy} />}
-        {page === 'energy' && <EnergyPage energy={energy} mqttConnected={data.mqttConnected} />}
+        {page === 'energy' && <EnergyPage energy={energy} mqttConnected={data.mqttConnected} sensorMode={simulation.state?.mode ?? 'unknown'} />}
         {page === 'advisor' && <AdvisorPage advisor={advisor} home={data} />}
         {page === 'settings' && <Settings data={data} energy={energy} simulation={simulation} />}
       </main>

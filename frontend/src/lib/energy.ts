@@ -11,6 +11,7 @@ export type AutomationConfig = { schema_version: 1; enabled: boolean; modes: Rec
 export type AutomationView = AutomationConfig & { pending_devices: DeviceId[]; persistence: 'ok' | 'error' | 'disabled' }
 export type ActivityEvent = { id: string; at_utc: string; kind: string; message: string; device_id: DeviceId | null; command_id: string | null }
 export type TariffSettings = { schema_version: 1; tariff_rp_per_kwh: number; is_simulation_tariff: true }
+export type VirtualEnergy = { mode: 'simulation'; summary: EnergySummary; breakdown: { devices: DeviceEnergy[]; rooms: RoomEnergy[] }; history: { points: HistoryPoint[] }; clock: { mode: string; now: string; playing: boolean; speed: number } }
 
 const object = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value)
 const finite = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value)
@@ -49,6 +50,19 @@ export async function getEnergy(signal?: AbortSignal) {
   const activity = valid<ActivityEvent[]>(object(rawActivity) ? rawActivity.events : null, (v) => Array.isArray(v) && v.every((event) => object(event) &&
     typeof event.id === 'string' && typeof event.at_utc === 'string' && typeof event.kind === 'string' && typeof event.message === 'string'))
   return { summary, history, devices, rooms, settings, automation, activity }
+}
+
+export async function getVirtualEnergy(signal?: AbortSignal): Promise<VirtualEnergy> {
+  const data = await request('/api/energy/virtual?period=hourly&limit=48', { signal })
+  return valid<VirtualEnergy>(data, (v) => object(v) && v.mode === 'simulation' && object(v.clock) &&
+    typeof v.clock.now === 'string' && object(v.summary) && v.summary.estimated === true &&
+    nonnegative(v.summary.today_kwh) && optionalPower(v.summary.current_power_w) &&
+    object(v.breakdown) && Array.isArray(v.breakdown.devices) && v.breakdown.devices.length === 6 &&
+    v.breakdown.devices.every((row) => object(row) && deviceId(row.device_id) && nonnegative(row.today_kwh)) &&
+    Array.isArray(v.breakdown.rooms) && v.breakdown.rooms.length === 3 &&
+    v.breakdown.rooms.every((row) => object(row) && roomId(row.room_id) && nonnegative(row.today_kwh)) &&
+    object(v.history) && Array.isArray(v.history.points) &&
+    v.history.points.every((row) => object(row) && typeof row.bucket_start === 'string' && nonnegative(row.energy_kwh)))
 }
 
 const json = (body: unknown): RequestInit => ({ method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })

@@ -13,8 +13,22 @@ from app.schemas.messaging import DEVICE_IDS
 router = APIRouter(tags=["energy"])
 
 
+@router.get("/energy/virtual")
+def virtual_energy(request: Request, period: Literal["hourly", "daily"] = "hourly",
+                   limit: int = Query(default=48, ge=1, le=336)):
+    """Separate virtual-time estimates; never inserted into v1 live files."""
+    mode = request.app.state.runtime.confirmed_sensor_mode()
+    connected = request.app.state.mqtt.status == "connected"
+    clock = request.app.state.clock.snapshot(mode, mode == "simulation" and connected)
+    return request.app.state.virtual_energy.view(clock, request.app.state.runtime.rooms(), connected, period, limit)
+
+
 def current_rooms(request: Request) -> tuple[list[dict], bool]:
-    return request.app.state.runtime.rooms(), request.app.state.mqtt.status == "connected"
+    rooms = request.app.state.runtime.rooms()
+    for room in rooms:
+        if room["telemetry"] and room["telemetry"].get("sensor_mode") == "simulation":
+            room["fresh"] = False
+    return rooms, request.app.state.mqtt.status == "connected"
 
 
 @router.get("/energy/summary", response_model=EnergySummary)

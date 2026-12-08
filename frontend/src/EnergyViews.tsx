@@ -25,8 +25,15 @@ function TariffForm({ initial, energy }: { initial: number; energy: Energy }) {
   </form>
 }
 
-export function EnergyPage({ energy, mqttConnected }: { energy: Energy; mqttConnected: boolean }) {
-  const snapshot = energy.data
+export function EnergyPage({ energy, mqttConnected, sensorMode }: { energy: Energy; mqttConnected: boolean; sensorMode: 'live' | 'simulation' | 'unknown' }) {
+  const [chosen, setChosen] = useState<'live' | 'simulation' | null>(null)
+  const selected = chosen ?? (sensorMode === 'simulation' ? 'simulation' : 'live')
+  const snapshot = selected === 'simulation' ? energy.virtual ? {
+    summary: energy.virtual.summary, history: energy.virtual.history.points,
+    devices: energy.virtual.breakdown.devices, rooms: energy.virtual.breakdown.rooms,
+    settings: { tariff_rp_per_kwh: energy.virtual.summary.tariff_rp_per_kwh },
+  } : null : energy.data
+  const displayError = selected === 'simulation' ? energy.virtualError : energy.error
   const summary = snapshot?.summary
   const chart = snapshot?.history.filter((point) => point.bucket_start.slice(0, 10) === summary?.date).map((point) => ({
     hour: new Date(point.bucket_start).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Jakarta' }),
@@ -34,11 +41,13 @@ export function EnergyPage({ energy, mqttConnected }: { energy: Energy; mqttConn
   })) ?? []
   const metric = (title: string, value: string, detail: string, Icon: typeof PlugZap) => <section className={card}><span className="flex items-center justify-between gap-2 text-sm text-slate-500">{title}<Icon size={19} className="text-green-700" /></span><p className="mt-5 text-2xl font-semibold sm:text-3xl">{value}</p><p className="mt-2 text-xs text-slate-500">{detail}</p></section>
   return <div className="space-y-6"><div><p className="mb-2 text-xs font-semibold uppercase tracking-[0.18em] text-green-700">Manajemen energi</p><h2 className="text-2xl font-semibold">Estimasi pemakaian energi</h2><p className="mt-2 text-sm text-slate-500">Dihitung dari status perangkat terkonfirmasi dan waktu penerimaan backend. Hari ini mengikuti WIB.</p></div>
+    <div className="flex flex-wrap gap-2" role="group" aria-label="Pilih ledger energi"><button type="button" onClick={() => setChosen('live')} aria-pressed={selected === 'live'} className={'rounded-lg px-4 py-2 text-sm ' + (selected === 'live' ? 'bg-green-700 text-white' : 'border border-slate-300 bg-white')}>Energi Langsung</button><button type="button" onClick={() => setChosen('simulation')} aria-pressed={selected === 'simulation'} className={'rounded-lg px-4 py-2 text-sm ' + (selected === 'simulation' ? 'bg-green-700 text-white' : 'border border-slate-300 bg-white')}>Energi Simulasi</button><span className="self-center text-xs text-slate-500">ESP32 saat ini: {sensorMode === 'simulation' ? 'Simulasi' : sensorMode === 'live' ? 'Langsung' : 'belum terkonfirmasi'}</span></div>
+    <p className="text-xs text-slate-500">Ledger Langsung memakai waktu backend; ledger Simulasi memakai jam virtual yang berjalan. Riwayat terpisah dan perkiraan ini hanya menghitung interval terkonfirmasi.</p>
     {energy.loading && <p role="status" className={card}>Memuat data energi…</p>}
-    {energy.error && <p role="alert" className="flex items-center gap-2 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900"><CircleAlert size={18} />{energy.error}. Angka terakhir mungkin sudah lama.</p>}
+    {displayError && <p role="alert" className="flex items-center gap-2 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900"><CircleAlert size={18} />{displayError}. Angka terakhir mungkin sudah lama.</p>}
     {!energy.loading && !snapshot && <p className={card}>Data energi belum tersedia. Periksa backend lokal.</p>}
     {summary && <><div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-      {metric('Daya aktif perkiraan', mqttConnected && !energy.error && summary.current_power_w !== null ? number(summary.current_power_w, 0) + ' W' : '—', summary.power_coverage === 'complete' && mqttConnected ? 'Semua ruang memiliki telemetri segar' : 'Cakupan ' + summary.fresh_rooms + '/3 ruang; daya tidak lengkap', PlugZap)}
+      {metric('Daya aktif perkiraan', mqttConnected && !displayError && summary.current_power_w !== null ? number(summary.current_power_w, 0) + ' W' : '—', summary.power_coverage === 'complete' && mqttConnected ? 'Semua ruang memiliki telemetri segar' : 'Cakupan ' + summary.fresh_rooms + '/3 ruang; daya tidak lengkap', PlugZap)}
       {metric('Konsumsi hari ini', number(summary.today_kwh, 6) + ' kWh', 'Estimasi dari interval yang diketahui', BarChart3)}
       {metric('Biaya hari ini', money(summary.today_cost_rp), 'Tarif simulasi ' + money(summary.tariff_rp_per_kwh) + '/kWh', Wallet)}
       {metric('Interval tidak diketahui', number(summary.unknown_device_seconds, 0) + ' dtk', summary.unknown_intervals + ' interval perangkat sejak ledger dimulai; tidak dihitung', Clock3)}

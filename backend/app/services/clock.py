@@ -82,7 +82,8 @@ class VirtualClock:
             self._tick(ready and mode == "simulation")
             actual = datetime.now(WIB)
             return {"mode": mode, "ready": ready, "now": (self.virtual if mode == "simulation" else actual).isoformat(),
-                    "actual_now": actual.isoformat(), "speed": self.speed, "playing": self.playing if mode == "simulation" else False,
+                    "actual_now": actual.isoformat(), "virtual_now": self.virtual.isoformat(),
+                    "speed": self.speed, "playing": self.playing if mode == "simulation" else False,
                     "epoch": self.epoch, "timezone": "Asia/Jakarta",
                     "source": "virtual" if mode == "simulation" else "actual" if mode == "live" else "unconfirmed"}
 
