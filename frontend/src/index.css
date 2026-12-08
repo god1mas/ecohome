@@ -17,3 +17,11 @@ body { margin: 0; }
 button { cursor: pointer; }
 button:disabled { cursor: not-allowed; }
 .mobile-nav { padding-bottom: max(0.5rem, env(safe-area-inset-bottom)); }
+.fan-blades { animation: fan-spin 1.2s linear infinite; }
+.airflow { animation: air-drift 2.4s ease-in-out infinite alternate; }
+@keyframes fan-spin { to { transform: rotate(360deg); } }
+@keyframes air-drift { to { opacity: .25; transform: translateY(8px); } }
+@media (prefers-reduced-motion: reduce) {
+  .fan-blades, .airflow { animation: none; }
+  *, *::before, *::after { scroll-behavior: auto !important; transition-duration: .01ms !important; }
+}
