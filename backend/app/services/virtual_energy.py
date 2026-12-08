@@ -137,8 +137,10 @@ class VirtualEnergyService:
                                 "tariff_rp_per_kwh": tariff, "current_power_w": power if fresh else None,
                                 "power_coverage": "complete" if fresh == 3 else "partial" if fresh else "none",
                                 "fresh_rooms": fresh, "today_kwh": round(total_kwh, 12),
-                                "today_cost_rp": round(total_kwh * tariff, 3), "unknown_device_seconds": 0,
-                                "unknown_intervals": 0, "unresolved_restart_rooms": 0,
+                                "today_cost_rp": round(total_kwh * tariff, 3),
+                                # Excluded intervals are deliberately not measured; zero would imply none occurred.
+                                "unknown_device_seconds": None, "unknown_intervals": None,
+                                "unresolved_restart_rooms": None,
                                 "persistence": self.persistence_status},
                     "breakdown": {"devices": devices, "rooms": room_rows},
                     "history": {"period": period, "timezone": "Asia/Jakarta", "estimated": True, "points": history}}

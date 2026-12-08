@@ -119,6 +119,8 @@ class AdvisorService:
             self._expire()
             connected = self._mqtt.status == "connected"
             rooms = self._state.rooms()
+            session_rooms = self._state.session_rooms()
+            simulation_mode = self._state.confirmed_sensor_mode()
             assessments, recommendations = [], []
             automation = self._automation.config()
             pending = set(automation["pending_devices"])
@@ -132,6 +134,10 @@ class AdvisorService:
                         reason = "MQTT terputus"
                     elif not room["fresh"] or sample is None:
                         reason = "Telemetri tidak segar"
+                    elif room["room_id"] not in session_rooms or sample.get("wifi_connected") is not True:
+                        reason = "Telemetri sesi ini belum tersedia"
+                    elif sample.get("schema_version") == 2 and simulation_mode != "simulation":
+                        reason = "Mode Simulasi belum terkonfirmasi"
                     else:
                         device = next(item for item in sample["devices"] if item["device_id"] == device_id)
                         features = from_telemetry(sample, device)

@@ -216,6 +216,7 @@ def test_energy_api_validation_and_manual_command_mode(tmp_path):
         app.state.mqtt._client = SimpleNamespace(publish=lambda *args, **kwargs: SimpleNamespace(rc=0),
                                                  disconnect=lambda: None, loop_stop=lambda: None)
         app.state.mqtt._set_status("connected")
+        state.receive_telemetry(sample())
         sent = client.post("/api/commands", json={"device_id": "living-room-lamp", "is_on": True})
         assert sent.status_code == 202
         assert client.get("/api/automation").json()["modes"]["living-room-lamp"] == "manual"

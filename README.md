@@ -2,7 +2,7 @@
 
 An academic AI-powered Smart Home and Energy Management System combining Wokwi ESP32 simulation, bidirectional MQTT, a local web app, and classical machine learning for energy waste detection and decision support across **three rooms and six virtual electronic devices**.
 
-**Current development: EcoHome v2 on `develop/v2.0`; v1.0 remains the stable baseline.** The Indonesian React interface monitors three rooms, controls six Wokwi devices through acknowledged commands, shows simulated energy estimates and opt-in rule automation, and offers advisory Decision Tree recommendations based on fresh telemetry. V2 adds ESP32 sensor overrides, a backend virtual clock, daily schedules, illustrated room controls, separate virtual energy history, and an IoT monitor. The user previously confirmed the private firmware/ACL setup and live v2 actions; each new session still needs fresh verification. The model was trained on synthetic scenarios; its metrics do not establish real-world accuracy. See [single-mode QA](docs/verification/v2-single-mode.md), [v1 verification](docs/verification/phase-07.md), [demo guide](docs/demo-guide.md), and [troubleshooting](docs/troubleshooting.md). This prototype is not production-ready.
+**Current development: EcoHome v2 on `develop/v2.0`; v1.0 remains the stable baseline.** The Indonesian React interface monitors three rooms, controls six Wokwi devices through acknowledged commands, shows simulated energy estimates and opt-in rule automation, and offers advisory Decision Tree recommendations based on fresh telemetry. V2 adds ESP32 sensor overrides, a backend virtual clock, daily schedules, illustrated room controls, separate virtual energy history, and an IoT monitor. User-observed December 8 live checks cover explicit AI takeover, 12 sensor overrides/restorations, six scheduled acknowledgments, energy accumulation, and Wokwi Pause/Resume; each new session still needs fresh verification. The model was trained on synthetic scenarios; its metrics do not establish real-world accuracy. See [single-mode QA](docs/verification/v2-single-mode.md), [final QA](docs/verification/v2-final-qa.md), [v1 verification](docs/verification/phase-07.md), [demo guide](docs/demo-guide.md), and [troubleshooting](docs/troubleshooting.md). This prototype is not production-ready.
 
 ## Stack and architecture
 
@@ -36,7 +36,7 @@ The v2 path remains Wokwi ESP32 ↔ EMQX TLS MQTT ↔ local FastAPI ↔ React. *
 
 The backend virtual clock is the sole application clock (1×, 10×, 60×, 120×; play, pause, seek, reset). Controls are available in the header, each room, and Pengaturan. Automatic mode negotiation never starts the clock or appliances. Five daily schedules follow virtual time only. Manual priority lasts 30 minutes by default, or a configured duration including an explicit persistent option; manual > schedule > sensor automation. Users can release one or all priorities without enabling automation or changing device state. AI takeover requires explicit consent and a fresh safety check. Missed schedule times after a jump, outage, or restart are not replayed. See [schedules](docs/architecture/schedules.md).
 
-The **Simulasi Rumah** page contains the original responsive SVG scenes for Ruang Tamu, Kamar Tidur, and Dapur. Wall switches, remote controls, sensor objects, and a clock hotspot in each room open backend controls. The Perangkat page remains an alternative. Lamp lighting, AC airflow, and fan motion use confirmed states; reduced-motion preferences suppress animation. The **Energi** page shows one simulated virtual-time ledger. Legacy Live records remain stored separately without appearing in normal UI. See [virtual energy](docs/architecture/virtual-energy.md). Contextual AI suggestions still need user action and disclose synthetic-model limits.
+The **Simulasi Rumah** page contains the original responsive SVG scenes for Ruang Tamu, Kamar Tidur, and Dapur. Wall switches, remote controls, sensor objects, and a clock hotspot in each room open backend controls. The Perangkat page remains an alternative. Lamp lighting, AC airflow, and fan motion use confirmed states; reduced-motion preferences suppress animation. The **Energi** page shows one simulated virtual-time ledger. Legacy Live records remain stored separately without appearing in normal UI. Excluded virtual intervals are not measured or backfilled: the API reports their duration/count as `null`, and the UI says “Tidak diukur”, rather than claiming zero loss. See [virtual energy](docs/architecture/virtual-energy.md). Contextual AI suggestions still need user action and disclose synthetic-model limits.
 
 The **Pengaturan** monitor shows API, broker, confirmed subscriptions, room freshness, sequence, raw/override source, command IDs, acknowledgments, and activity. Demo presets are gated on three fresh v2 rooms and wait for real ESP32 acknowledgments. The offline scenario instructs a manual Wokwi Pause; it never fabricates a disconnection.
 
@@ -51,7 +51,7 @@ Invoke-RestMethod http://localhost:8000/api/energy/virtual
 Invoke-RestMethod http://localhost:8000/api/monitor
 ```
 
-The required live-ready state is **5/5 confirmed backend subscriptions**, **3/3 fresh v2 rooms**, and confirmed `mode:simulation`. HTTP 202 for overrides or devices is only publication; poll the matching ack endpoint and inspect subsequent telemetry. The user confirmed the v2 broker ACL, private Wokwi compilation, overrides, six controls, schedules, and one AI action on 2026-12-08; the current session must still be checked. Existing v1 routes remain available. See [firmware/README.md](firmware/README.md) for browser steps. Never put `secrets.h` in a shared Wokwi project or Git.
+The required live-ready state is **5/5 confirmed backend subscriptions**, **3/3 fresh v2 rooms**, and confirmed `mode:simulation`. HTTP 202 for overrides or devices is only publication; poll the matching ack endpoint and inspect subsequent telemetry. The backend rejects direct device commands without fresh telemetry from the target room in the current session, and rejects v2 commands until Simulation Mode is confirmed. The user confirmed the v2 broker ACL, private Wokwi compilation, overrides, six controls, schedules, and an AI takeover on 2026-12-08; the current session must still be checked. Existing v1 routes remain available. See [firmware/README.md](firmware/README.md) for browser steps. Never put `secrets.h` in a shared Wokwi project or Git.
 
 ## Layout
 
@@ -80,6 +80,8 @@ scripts/                  Launch and storage helpers
 ```
 
 ## Windows setup
+
+For the concise v2 startup sequence and live-session prechecks, see the [installation guide](docs/installation.md).
 
 Tested: Node 24.19.0, npm 11.17.0, Python 3.14.5 x64. Vite requires Node 20.19+ on the 20.x line or 22.12+; prefer the tested Node 24 version. The Python lock is tested with Python 3.14 on Windows x64. See [verification](docs/verification/phase-01.md) for results.
 

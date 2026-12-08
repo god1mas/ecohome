@@ -41,6 +41,8 @@ def test_acceleration_duplicate_transition_pause_jump_and_restart(tmp_path):
     virtual.ingest(sample(received + timedelta(seconds=5), 4), clock(start + timedelta(minutes=10)))
     virtual.ingest(sample(received + timedelta(seconds=5), 4), clock(start + timedelta(minutes=10)))
     view = virtual.view(clock(start + timedelta(minutes=10)), [], False)
+    assert view["summary"]["unknown_intervals"] is None
+    assert view["summary"]["unknown_device_seconds"] is None
     ac = next(row for row in view["breakdown"]["devices"] if row["device_id"] == "living-room-ac")
     assert ac["today_duration_seconds"] == 600
     assert ac["today_kwh"] == pytest.approx(.125)
@@ -72,3 +74,20 @@ def test_live_energy_api_does_not_show_simulation_current_power():
         assert response.json()["current_power_w"] is None
         assert response.json()["fresh_rooms"] == 0
         assert client.get("/api/energy/virtual").status_code == 200
+
+
+def test_connection_interruption_and_clock_jump_do_not_backfill_energy(tmp_path):
+    virtual = VirtualEnergyService(tmp_path, EnergyService(None).tariff)
+    start = datetime(2026, 12, 8, 12, tzinfo=timezone(timedelta(hours=7)))
+    received = datetime(2026, 12, 8, 5, tzinfo=timezone.utc)
+    virtual.ingest(sample(received, 1), clock(start))
+    virtual.ingest(sample(received + timedelta(seconds=5), 4), clock(start + timedelta(minutes=10)))
+    virtual.interrupt()  # MQTT loss clears the prior endpoint of any would-be interval.
+    virtual.ingest(sample(received + timedelta(seconds=60), 7), clock(start + timedelta(hours=1)))
+    virtual.ingest(sample(received + timedelta(seconds=65), 10), clock(start + timedelta(hours=1, minutes=10)))
+    virtual.ingest(sample(received + timedelta(seconds=70), 13), clock(start + timedelta(hours=5), epoch=2))
+    virtual.ingest(sample(received + timedelta(seconds=75), 16), clock(start + timedelta(hours=5, minutes=10), epoch=2))
+    view = virtual.view(clock(start + timedelta(hours=5, minutes=10), epoch=2), [], False)
+    device = next(row for row in view["breakdown"]["devices"] if row["device_id"] == "living-room-ac")
+    assert device["today_duration_seconds"] == 1800  # Only three known ten-minute spans.
+    assert device["today_kwh"] == pytest.approx(0.375)

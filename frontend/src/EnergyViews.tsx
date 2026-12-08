@@ -47,7 +47,7 @@ export function EnergyPage({ energy, mqttConnected }: { energy: Energy; mqttConn
       {metric('Daya aktif perkiraan', mqttConnected && !displayError && summary.current_power_w !== null ? number(summary.current_power_w, 0) + ' W' : '—', summary.power_coverage === 'complete' && mqttConnected ? 'Semua ruang memiliki telemetri segar' : 'Cakupan ' + summary.fresh_rooms + '/3 ruang; daya tidak lengkap', PlugZap)}
       {metric('Konsumsi hari ini', number(summary.today_kwh, 6) + ' kWh', 'Estimasi dari interval yang diketahui', BarChart3)}
       {metric('Biaya hari ini', money(summary.today_cost_rp), 'Tarif simulasi ' + money(summary.tariff_rp_per_kwh) + '/kWh', Wallet)}
-      {metric('Interval tidak diketahui', number(summary.unknown_device_seconds, 0) + ' dtk', summary.unknown_intervals + ' interval perangkat sejak ledger dimulai; tidak dihitung', Clock3)}
+      {metric('Interval dikecualikan', 'Tidak diukur', 'Jeda, transisi, lompatan jam, dan celah koneksi tidak diestimasi', Clock3)}
     </div>
     {(summary.power_coverage !== 'complete' || !mqttConnected) && <div role="status" className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">{!mqttConnected ? 'MQTT terputus. Daya saat ini tidak tersedia.' : 'Sebagian ruang tidak memiliki telemetri segar. Daya saat ini hanya mencakup ruang yang tersedia.'} Riwayat yang ditampilkan adalah estimasi tersimpan.</div>}
     {summary.persistence === 'error' && <p role="alert" className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-800">Penyimpanan energi lokal bermasalah.</p>}

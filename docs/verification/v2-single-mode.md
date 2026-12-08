@@ -26,11 +26,35 @@ Date: 2026-12-08. Branch: `develop/v2.0`. This record separates fixture/browser 
 | Live sensor override and recovery | PASS | Kitchen humidity was initially `raw`; a `set` to 55 received a matching positive ESP32 sensor ack and telemetry source changed to `override`. A subsequent `clear` received a matching positive ack and telemetry returned to `raw`; 3/3 rooms stayed fresh. |
 | Backend restart with live Wokwi | PASS | Stopped only the recorded EcoHome launcher PIDs and restarted it. MQTT reconnected and 3/3 new-session rooms became fresh with confirmed simulation mode within the 30-second observation window. |
 
-## Live integration still to observe
+## Additional live evidence supplied by the user (2026-12-08)
 
-The user previously confirmed v2 ACL permissions, Wokwi compilation/MQTT, 3/3 fresh rooms, sensor overrides, six controls, 18:00/21:00/22:00 scheduled actions, and one model recommendation with matching ESP32 ack. Those are prior-session user observations. This turn directly verified fresh telemetry, one reversible sensor override, backend restart recovery, and Wokwi restart with automatic mode command/ack and subsequent three-room simulation telemetry. It did **not** exercise manual-expiry UX or AI priority takeover against a live ESP32.
+These observations were supplied by the user for final QA. They are recorded as **user-observed live evidence**, not as commands or screenshots reproduced in this QA run. The earlier direct checks above remain separate.
 
-Pending direct checks: set/clear the other eleven sensor fields; per-device/global release without appliance action; accelerated 18:00 and 21:00 schedule ack; explicit AI priority takeover and matching ack/LED; virtual energy increments only for known playing intervals; deliberate WiFi outage and recovery. These paths have fixture coverage where noted above, but must not be called live PASS. No Wokwi or broker credentials may be copied into this record.
+| Test | Result | User-provided evidence and limit |
+| --- | --- | --- |
+| A — AI priority takeover | PASS (user-observed) | The website's explicit takeover for `living-room-lamp` succeeded without PowerShell priority release. Command `4018a5a7-b1c4-4a9f-b6ac-d8bd1a284b60` reached `confirmed`; ESP32 confirmed OFF at `2026-12-08T16:33:41.489650Z`. This establishes the acknowledged action, not a new visual LED observation. |
+| B — priority release | PASS for API state (user-observed) | Individual release removed `living-room-lamp` while preserving other holds. Global release returned empty `manual_holds`, `schedule_holds`, and `pending`. Absence of unintended appliance actions remains PENDING for complete live evidence; fixture tests show release itself does not publish. |
+| C — all sensor overrides and restoration | PASS for source/restoration (user-observed) | All 12 fields across three rooms reported `override`, with raw values retained. Kitchen light reported 299 lux for planned input 300 lux; exact input accuracy is unverified. All 12 then returned to `raw`; effective values matched raw readings. Mode remained simulation, 3/3 rooms fresh, and device states were unchanged between the two snapshots. |
+| D — smart scheduling | PASS for six acknowledged commands (user-observed) | At virtual 18:00 all three lamps turned ON; at 21:00 bedroom AC turned ON; at 22:00 living-room and kitchen lamps turned OFF. Six matching ESP32 acknowledgments are listed below. This does not alone prove midnight/dedup/restart behavior. |
+| E — virtual energy | PASS for observed accumulation, pause, and ledger separation (user-observed) | Bedroom AC 500 W, virtual clock 60x. From `2026-12-11 12:00:00 WIB` to `13:01:15.570936 WIB`, energy rose from `0.147427329167` to `0.618009665` kWh: increment `0.470582335833` kWh. Continuous theoretical energy for 3,675.570936 virtual seconds is about `0.510496` kWh, so observed accounting is about 7.82% lower. Pausing for 20 real seconds added zero energy. The legacy Live ledger SHA256 was unchanged. The exact cause of the difference was **not** directly verified. |
+| F — Wokwi Pause/Resume | PASS for telemetry-loss protection and recovery (user-observed) | Pause yielded 0/3 fresh rooms, mode `unknown`, `confirmed:false`, while backend MQTT remained connected with 5/5 subscriptions. Resume restored 3/3 fresh rooms and confirmed simulation. Clock recovered `ready:true`, `playing:false`, at the unchanged virtual timestamp `2026-12-11T13:01:15.570936+07:00`. This is not a deliberate ESP32 WiFi-outage test. |
+
+Scheduled command correlation supplied by the user:
+
+| Virtual time | Device and action | Command ID |
+| --- | --- | --- |
+| 18:00 | living-room-lamp ON | `68ea3225-6dda-4f2b-a275-28c9996358fe` |
+| 18:00 | bedroom-lamp ON | `f446fa4c-fa54-40b5-8d9f-28d596d20098` |
+| 18:00 | kitchen-lamp ON | `e037184d-6aeb-406f-8a63-b13d3557b881` |
+| 21:00 | bedroom-ac ON | `c0db6350-8cd9-4540-800b-124cdd8917e6` |
+| 22:00 | living-room-lamp OFF | `037d19be-dbbe-4203-b1df-9af598dc3c02` |
+| 22:00 | kitchen-lamp OFF | `4319da63-ec5f-4b03-8792-8bb0d225f2a8` |
+
+The virtual ledger counts only consecutive validated, same-state ON samples in the same clock epoch and speed, with expected ESP32 sequence progression and a bounded receipt gap. Transitions, pauses, jumps, duplicates, offline gaps, and restart gaps are omitted rather than extrapolated. This behavior can make the estimate lower than uninterrupted rated-power arithmetic. The observed 7.82% difference has not been traced to particular omitted intervals.
+
+## Remaining direct checks
+
+Deliberate ESP32 WiFi outage and recovery is **PENDING**: the user could not perform that separate test during final QA. Full live proof that priority release emits no unintended appliance command is also PENDING. Schedule deduplication, midnight handling and restart, plus energy exclusion across jumps and connection gaps, have fixture coverage but not a separate full live run. These limits do not invalidate the acknowledged actions above. No Wokwi or broker credentials may be copied into this record.
 
 ## Manual sequence
 

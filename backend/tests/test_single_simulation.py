@@ -8,6 +8,7 @@ from fastapi.testclient import TestClient
 
 from app.core.mqtt_config import MqttConfig
 from app.main import create_app
+from app.mqtt.bridge import SENSOR_ACK_TOPIC
 from app.schemas.messaging import SensorAck, Telemetry
 from app.services.energy import EnergyService
 from app.services.schedule import ScheduleService
@@ -142,3 +143,79 @@ def test_ai_takeover_requires_consent_and_keeps_hold_on_failed_publish():
         with state._lock:
             state._rooms["living-room"]["received_at_utc"] = (datetime.now(timezone.utc) - timedelta(seconds=20)).isoformat()
         assert client.post("/api/ai/recommendations/living-room-lamp/apply", json={"takeover_priority": True}).status_code == 409
+
+
+def test_offline_device_sensor_and_ai_actions_are_rejected_without_publication():
+    state = RuntimeState()
+    app = create_app(MqttConfig(), state)
+    app.state.advisor._model = StubModel()
+    app.state.advisor._reason = None
+    published = []
+    with TestClient(app) as client:
+        app.state.mqtt._client = SimpleNamespace(
+            publish=lambda *args, **kwargs: published.append(args) or SimpleNamespace(rc=0),
+            disconnect=lambda: None, loop_stop=lambda: None)
+        app.state.mqtt._set_status("connected")
+        app.state.mqtt._confirmed_subscriptions.add(SENSOR_ACK_TOPIC)
+        for room in ("living-room", "bedroom", "kitchen"):
+            row = sample(room, mode="simulation")
+            if room == "living-room":
+                row["devices"][0]["is_on"] = True
+                row["light_lux"] = row["raw_sensors"]["light_lux"] = 500.0
+            state.receive_telemetry(Telemetry.model_validate(row))
+        assert any(item["device_id"] == "living-room-lamp"
+                   for item in client.get("/api/ai/recommendations").json()["recommendations"])
+        with state._lock:
+            state._rooms["living-room"]["received_at_utc"] = (
+                datetime.now(timezone.utc) - timedelta(seconds=20)).isoformat()
+        assert client.post("/api/commands", json={"device_id": "living-room-lamp", "is_on": False}).status_code == 409
+        assert client.post("/api/simulation/commands", json={
+            "operation": "set", "room_id": "living-room", "sensor": "light_lux", "value": 200}).status_code == 409
+        assert client.post("/api/ai/recommendations/living-room-lamp/apply").status_code == 409
+        assert published == []
+        app.state.mqtt._set_status("disconnected")
+        assert client.post("/api/commands", json={"device_id": "living-room-lamp", "is_on": False}).status_code == 503
+        assert client.post("/api/simulation/commands", json={
+            "operation": "clear", "room_id": "living-room", "sensor": "light_lux"}).status_code == 503
+        assert client.post("/api/ai/recommendations/living-room-lamp/apply").status_code == 409
+        assert published == []
+
+
+def test_v2_device_command_requires_confirmed_simulation_mode():
+    state = RuntimeState()
+    app = create_app(MqttConfig(), state)
+    published = []
+    with TestClient(app) as client:
+        app.state.mqtt._client = SimpleNamespace(
+            publish=lambda *args, **kwargs: published.append(args) or SimpleNamespace(rc=0),
+            disconnect=lambda: None, loop_stop=lambda: None)
+        app.state.mqtt._set_status("connected")
+        for room in ("living-room", "bedroom", "kitchen"):
+            state.receive_telemetry(Telemetry.model_validate(sample(room, mode="live")))
+        assert client.post("/api/commands", json={"device_id": "living-room-lamp", "is_on": True}).status_code == 409
+        assert published == []
+        for room in ("living-room", "bedroom", "kitchen"):
+            row = sample(room, mode="simulation")
+            row["sequence"] = 4
+            row["uptime_ms"] = 10000
+            state.receive_telemetry(Telemetry.model_validate(row))
+        assert client.post("/api/commands", json={"device_id": "living-room-lamp", "is_on": True}).status_code == 202
+        assert len(published) == 1
+
+
+def test_restored_snapshot_cannot_authorize_device_or_ai_action(tmp_path):
+    path = tmp_path / "latest-telemetry.json"
+    RuntimeState(path).receive_telemetry(advisor_sample(on=True))
+    state = RuntimeState(path)
+    app = create_app(MqttConfig(), state)
+    app.state.advisor._model = StubModel()
+    app.state.advisor._reason = None
+    with TestClient(app) as client:
+        app.state.mqtt._client = SimpleNamespace(publish=lambda *args, **kwargs: SimpleNamespace(rc=0),
+                                                 disconnect=lambda: None, loop_stop=lambda: None)
+        app.state.mqtt._set_status("connected")
+        assert client.post("/api/commands", json={"device_id": "living-room-lamp", "is_on": False}).status_code == 409
+        assessments = client.get("/api/ai/recommendations").json()["assessments"]
+        lamp = next(item for item in assessments if item["device_id"] == "living-room-lamp")
+        assert lamp["status"] == "skipped" and lamp["reason"] == "Telemetri sesi ini belum tersedia"
+        assert client.post("/api/ai/recommendations/living-room-lamp/apply").status_code == 409

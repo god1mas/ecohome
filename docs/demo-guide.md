@@ -13,7 +13,7 @@ Before presenting, use the current `firmware/sketch.ino` in the **private** Wokw
 | 3:00–4:00 | Open Analitik Energi Simulasi; use Potensi Boros preset and inspect contextual AI. Release one device priority or explicitly confirm AI takeover. | Virtual-time kWh, model-generated advisory, explicit approval and matching ack. |
 | 4:00–5:00 | Show MQTT denial matrix, synthetic model caveat, and offline Pause instructions; restore modes and turn all devices OFF. | Source-of-truth and limitations are visible; no private credentials shown. |
 
-The exact steps above require a live Wokwi/EMQX session. Earlier user-confirmed v2 actions do not verify the new automatic negotiation and takeover flow. Keep the Phase 07 v1 demonstration below as the stable baseline.
+The exact steps above require a live Wokwi/EMQX session each time. On 2026-12-08 the user observed explicit AI priority takeover with an ESP32 OFF acknowledgment, all 12 sensor overrides/restorations, six scheduled acknowledgments, virtual energy accumulation, and Wokwi Pause/Resume. A separate direct check after Wokwi restart recorded automatic mode command/ack and later three-room simulation telemetry. These past checks do not prove the current demo session is connected. Use `/api/monitor` and matching command IDs during the presentation; never describe a published HTTP 202 as executed. A deliberate ESP32 WiFi-outage/recovery run and complete proof that releasing priority never causes an appliance action remain pending. Keep the Phase 07 v1 demonstration below as the stable baseline.
 
 ## V1 stable demonstration
 

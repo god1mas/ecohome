@@ -2,7 +2,7 @@
 
 from fastapi import APIRouter, HTTPException, Request
 
-from app.schemas.messaging import CommandRequest
+from app.schemas.messaging import CommandRequest, ROOM_DEVICES
 
 router = APIRouter(tags=["messaging"])
 
@@ -47,6 +47,17 @@ def monitor(request: Request):
 @router.post("/commands", status_code=202)
 def send_command(command: CommandRequest, request: Request):
     with request.app.state.schedule._lock:
+        if request.app.state.mqtt.status != "connected":
+            raise HTTPException(status_code=503, detail="MQTT is not connected")
+        room_id = next(room_id for room_id, devices in ROOM_DEVICES.items()
+                       if any(device_id == command.device_id for device_id, _ in devices))
+        room = next(room for room in request.app.state.runtime.rooms() if room["room_id"] == room_id)
+        if (not room["fresh"] or room_id not in request.app.state.runtime.session_rooms() or
+                not room["telemetry"] or room["telemetry"].get("wifi_connected") is not True):
+            raise HTTPException(status_code=409, detail="Fresh ESP32 telemetry is required for this device")
+        if (room["telemetry"].get("schema_version") == 2 and
+                request.app.state.runtime.confirmed_sensor_mode() != "simulation"):
+            raise HTTPException(status_code=409, detail="Confirmed Simulation Mode is required")
         command_id = request.app.state.mqtt.publish_command(command)
         if command_id is None:
             raise HTTPException(status_code=503, detail="MQTT is not connected")

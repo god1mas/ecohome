@@ -11,7 +11,7 @@ export type AutomationConfig = { schema_version: 1; enabled: boolean; modes: Rec
 export type AutomationView = AutomationConfig & { pending_devices: DeviceId[]; persistence: 'ok' | 'error' | 'disabled' }
 export type ActivityEvent = { id: string; at_utc: string; kind: string; message: string; device_id: DeviceId | null; command_id: string | null }
 export type TariffSettings = { schema_version: 1; tariff_rp_per_kwh: number; is_simulation_tariff: true }
-export type VirtualEnergy = { mode: 'simulation'; summary: EnergySummary; breakdown: { devices: DeviceEnergy[]; rooms: RoomEnergy[] }; history: { points: HistoryPoint[] }; clock: { mode: string; now: string; playing: boolean; speed: number } }
+export type VirtualEnergy = { mode: 'simulation'; summary: Omit<EnergySummary, 'unknown_device_seconds' | 'unknown_intervals' | 'unresolved_restart_rooms'> & { unknown_device_seconds: null; unknown_intervals: null; unresolved_restart_rooms: null }; breakdown: { devices: DeviceEnergy[]; rooms: RoomEnergy[] }; history: { points: HistoryPoint[] }; clock: { mode: string; now: string; playing: boolean; speed: number } }
 
 const object = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value)
 const finite = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value)
@@ -57,6 +57,8 @@ export async function getVirtualEnergy(signal?: AbortSignal): Promise<VirtualEne
   return valid<VirtualEnergy>(data, (v) => object(v) && v.mode === 'simulation' && object(v.clock) &&
     typeof v.clock.now === 'string' && object(v.summary) && v.summary.estimated === true &&
     nonnegative(v.summary.today_kwh) && optionalPower(v.summary.current_power_w) &&
+    v.summary.unknown_device_seconds === null && v.summary.unknown_intervals === null &&
+    v.summary.unresolved_restart_rooms === null &&
     object(v.breakdown) && Array.isArray(v.breakdown.devices) && v.breakdown.devices.length === 6 &&
     v.breakdown.devices.every((row) => object(row) && deviceId(row.device_id) && nonnegative(row.today_kwh)) &&
     Array.isArray(v.breakdown.rooms) && v.breakdown.rooms.length === 3 &&
