@@ -9,11 +9,8 @@ router = APIRouter(prefix="/simulation", tags=["simulation"])
 
 def current_state(request: Request) -> dict:
     rooms = request.app.state.runtime.rooms()
-    modes = {room["telemetry"].get("sensor_mode") for room in rooms
-             if room["fresh"] and room["telemetry"] and room["telemetry"].get("schema_version") == 2}
-    confirmed = len(modes) == 1 and all(room["fresh"] and room["telemetry"] and
-                                        room["telemetry"].get("schema_version") == 2 for room in rooms)
-    return {"mode": next(iter(modes)) if confirmed else "unknown", "confirmed": confirmed,
+    mode = request.app.state.runtime.confirmed_sensor_mode()
+    return {"mode": mode, "confirmed": mode != "unknown",
             "mqtt_connected": request.app.state.mqtt.status == "connected",
             "rooms": [{"room_id": room["room_id"], "fresh": room["fresh"],
                        "sensor_mode": room["telemetry"].get("sensor_mode") if room["telemetry"] else None,

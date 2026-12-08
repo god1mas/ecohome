@@ -124,6 +124,14 @@ class RuntimeState:
                                "telemetry": sample.copy() if sample else None})
             return result
 
+    def confirmed_sensor_mode(self) -> str:
+        rooms = self.rooms()
+        if not all(room["fresh"] and room["telemetry"] and
+                   room["telemetry"].get("schema_version") == 2 for room in rooms):
+            return "unknown"
+        modes = {room["telemetry"].get("sensor_mode") for room in rooms}
+        return next(iter(modes)) if len(modes) == 1 else "unknown"
+
     def register_command(self, command_id: str, device_id: str, is_on: bool):
         with self._lock:
             self._commands[command_id] = (device_id, is_on)

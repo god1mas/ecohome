@@ -10,6 +10,7 @@ from app.api.messaging import router as messaging_router
 from app.api.energy import router as energy_router
 from app.api.advisor import router as advisor_router
 from app.api.simulation import router as simulation_router
+from app.api.clock import router as clock_router
 from app.core.config import frontend_origin
 from app.core.mqtt_config import MqttConfig, ROOT, mqtt_config
 from app.mqtt.bridge import MqttBridge
@@ -18,15 +19,24 @@ from app.services.state import RuntimeState
 from app.services.energy import EnergyService
 from app.services.automation import AutomationService
 from app.services.advisor import AdvisorService
+from app.services.clock import VirtualClock
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     app.state.events.bind()
     app.state.runtime.set_listener(app.state.events.publish)
     app.state.mqtt.start()
+    async def tick_clock():
+        while True:
+            mode = app.state.runtime.confirmed_sensor_mode()
+            app.state.clock.snapshot(mode, mode != "unknown" and app.state.mqtt.status == "connected")
+            await asyncio.sleep(1)
+    clock_task = asyncio.create_task(tick_clock())
     try:
         yield
     finally:
+        clock_task.cancel()
+        await asyncio.gather(clock_task, return_exceptions=True)
         app.state.mqtt.stop()
         app.state.runtime.set_listener(None)
         app.state.events.unbind()
@@ -38,6 +48,7 @@ def create_app(config: MqttConfig | None = None, state: RuntimeState | None = No
     api.state.events = TelemetryEvents()
     api.state.mqtt = MqttBridge(config if config is not None else mqtt_config(), api.state.runtime)
     api.state.energy = EnergyService(api.state.runtime.runtime_dir)
+    api.state.clock = VirtualClock(api.state.runtime.runtime_dir / "virtual-clock.json" if api.state.runtime.runtime_dir else None)
     api.state.mqtt.on_disconnect = api.state.energy.mark_disconnected
     api.state.automation = AutomationService(
         api.state.runtime.runtime_dir, api.state.energy,
@@ -63,6 +74,7 @@ def create_app(config: MqttConfig | None = None, state: RuntimeState | None = No
     api.include_router(energy_router, prefix="/api")
     api.include_router(advisor_router, prefix="/api")
     api.include_router(simulation_router, prefix="/api")
+    api.include_router(clock_router, prefix="/api")
 
     @api.websocket("/ws/telemetry")
     async def telemetry_socket(websocket: WebSocket):

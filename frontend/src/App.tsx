@@ -6,6 +6,8 @@ import { API_BASE_URL } from './config'
 import { useEcoHome } from './hooks/useEcoHome'
 import { useEnergy } from './hooks/useEnergy'
 import { useAdvisor } from './hooks/useAdvisor'
+import { useSimulation } from './hooks/useSimulation'
+import { SimulationPanel } from './SimulationPanel'
 import { AdvisorPage } from './AdvisorPage'
 import { AutomationSettings, DeviceMode, EnergyPage } from './EnergyViews'
 import { DEVICES, ROOM_IDS, ROOMS, sampleAgeSeconds } from './lib/contract'
@@ -154,7 +156,7 @@ function Devices({ data, energy }: { data: Data; energy: ReturnType<typeof useEn
     </section>)}</div>
   </div>
 }
-function Settings({ data, energy }: { data: Data; energy: ReturnType<typeof useEnergy> }) {
+function Settings({ data, energy, simulation }: { data: Data; energy: ReturnType<typeof useEnergy>; simulation: ReturnType<typeof useSimulation> }) {
   const row = (label: string, value: string) => <div className="flex flex-wrap justify-between gap-2 border-b border-slate-100 py-3 last:border-0"><dt className="text-slate-500">{label}</dt><dd className="max-w-full break-all font-medium text-slate-800">{value}</dd></div>
   return <div className="space-y-6"><div><h2 className="text-2xl font-semibold">Pengaturan</h2><p className="mt-2 text-sm text-slate-500">Status sistem lokal dan panduan simulasi.</p></div>
     <div className="grid gap-4 xl:grid-cols-2">
@@ -171,6 +173,7 @@ function Settings({ data, energy }: { data: Data; energy: ReturnType<typeof useE
       </dl></section>
     </div>
     {energy.error && <p role="alert" className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">Pengaturan energi tidak tersedia: {energy.error}</p>}
+    <SimulationPanel home={data} simulation={simulation} />
     <AutomationSettings energy={energy} />
     <section className="rounded-2xl border border-green-100 bg-green-50 p-5 text-sm leading-relaxed text-green-900"><h3 className="mb-2 flex items-center gap-2 font-semibold"><Wifi size={18} />Wokwi di browser</h3>Chrome Incognito saat ini merupakan workaround simulasi ESP32 yang terbukti berfungsi. Penyebab masalah pada sesi browser biasa belum diketahui. Simpan kredensial MQTT hanya di berkas privat yang diabaikan Git.</section>
   </div>
@@ -180,6 +183,7 @@ export default function App() {
   const data = useEcoHome()
   const energy = useEnergy()
   const advisor = useAdvisor()
+  const simulation = useSimulation()
   return <div className="min-h-screen bg-slate-50 text-slate-900">
     <Navigation page={page} setPage={setPage} />
     <div className="min-w-0 lg:pl-60">
@@ -187,7 +191,7 @@ export default function App() {
         <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2 lg:hidden"><span className="grid h-9 w-9 place-items-center rounded-xl bg-green-700 text-white"><Leaf size={19} /></span><b>EcoHome</b></div>
           <div className="hidden lg:block"><p className="text-xs text-slate-500">Sistem rumah pintar</p><h1 className="text-sm font-semibold">{navigation.find((item) => item.id === page)?.label}</h1></div>
-          <StatusPills data={data} />
+          <div className="flex flex-wrap items-center gap-3"><span className="text-xs font-medium text-slate-600">{simulation.clock?.source === 'virtual' ? 'Waktu virtual' : simulation.clock?.source === 'actual' ? 'Waktu Jakarta' : 'Waktu belum terkonfirmasi'}: {simulation.clock && simulation.clock.mode !== 'unknown' ? new Intl.DateTimeFormat('id-ID', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Jakarta' }).format(new Date(simulation.clock.now)) : '—'}</span><StatusPills data={data} /></div>
         </div>
       </header>
       <main className="mx-auto max-w-7xl px-4 pb-28 pt-7 sm:px-6 lg:px-8 lg:pb-10">
@@ -195,7 +199,7 @@ export default function App() {
         {page === 'devices' && <Devices data={data} energy={energy} />}
         {page === 'energy' && <EnergyPage energy={energy} mqttConnected={data.mqttConnected} />}
         {page === 'advisor' && <AdvisorPage advisor={advisor} home={data} />}
-        {page === 'settings' && <Settings data={data} energy={energy} />}
+        {page === 'settings' && <Settings data={data} energy={energy} simulation={simulation} />}
       </main>
     </div>
   </div>
