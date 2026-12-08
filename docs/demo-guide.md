@@ -1,19 +1,19 @@
 # EcoHome five-minute academic demonstration
 
-## V2 demonstration (after private firmware and ACL update)
+## V2 single-mode demonstration
 
-Before presenting, paste the current `firmware/sketch.ino` into the **private** Wokwi project in Chrome Incognito; keep its secret tab private. Apply the four exact v2 rules from `docs/architecture/mqtt-acl.csv` in EMQX without changing TLS or deny policy. Start EcoHome and check `/api/status` for **5/5** subscriptions and **3/3** fresh rooms, then `/api/simulation/state` for `confirmed:true`. If these checks fail, present only the fixture/static prototype and say live v2 integration is pending.
+Before presenting, use the current `firmware/sketch.ino` in the **private** Wokwi project in Chrome Incognito; keep its secret tab private. Keep the four exact v2 ACL rules from `docs/architecture/mqtt-acl.csv` in EMQX without changing TLS or deny policy. Start EcoHome and check `/api/status` for **5/5** subscriptions and **3/3** fresh rooms, then `/api/simulation/state` for `mode:simulation` and `confirmed:true`. The backend negotiates simulation automatically. If these checks fail, present only fixture/static results and say live integration is pending.
 
 | Time | Action | Evidence |
 | --- | --- | --- |
 | 0:00–0:45 | Open Monitor and Simulasi Rumah; show all three illustrated rooms and Wokwi circuit. | Broker, ESP32 freshness, sequence, raw sensor sources; no simulated connection. |
-| 0:45–1:30 | Switch to Mode Simulasi and use a room sensor hotspot to set and clear one value. | Matching sensor ack, raw value retained, effective value/source changed then restored in ESP32 telemetry. |
+| 0:45–1:30 | Show automatic Mode Simulasi confirmation and use a room sensor hotspot to set and clear one value. | Matching sensor ack, raw value retained, effective value/source changed then restored in ESP32 telemetry. |
 | 1:30–2:15 | Operate one lamp and one cooling device from illustrated hotspots. | HTTP publication, matching device ack, telemetry state, and LED response; no optimistic UI. |
 | 2:15–3:00 | Select Sore 17:55 preset, enable the daily schedule, press Putar on bedroom clock at 60×. | 18:00 crossing yields three distinct lamp command IDs/acks; no replay after manual seek. |
-| 3:00–4:00 | Open Energi and switch Live/Simulasi ledger; use Potensi Boros preset and inspect contextual AI. | Separate files/metrics, virtual-time kWh, model-generated advisory and explicit user approval. |
+| 3:00–4:00 | Open Analitik Energi Simulasi; use Potensi Boros preset and inspect contextual AI. Release one device priority or explicitly confirm AI takeover. | Virtual-time kWh, model-generated advisory, explicit approval and matching ack. |
 | 4:00–5:00 | Show MQTT denial matrix, synthetic model caveat, and offline Pause instructions; restore modes and turn all devices OFF. | Source-of-truth and limitations are visible; no private credentials shown. |
 
-The exact steps above require live Wokwi/EMQX evidence. The current broker ACL probe denies all four new v2 operations, so this sequence is **pending**, not a recorded PASS. Keep the Phase 07 v1 demonstration below as the verified stable baseline.
+The exact steps above require a live Wokwi/EMQX session. Earlier user-confirmed v2 actions do not verify the new automatic negotiation and takeover flow. Keep the Phase 07 v1 demonstration below as the stable baseline.
 
 ## V1 stable demonstration
 

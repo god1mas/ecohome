@@ -11,6 +11,7 @@ def current_state(request: Request) -> dict:
     rooms = request.app.state.runtime.rooms()
     mode = request.app.state.runtime.confirmed_sensor_mode()
     return {"mode": mode, "confirmed": mode != "unknown",
+            "negotiation": request.app.state.simulation_negotiator.view(),
             "mqtt_connected": request.app.state.mqtt.status == "connected",
             "rooms": [{"room_id": room["room_id"], "fresh": room["fresh"],
                        "sensor_mode": room["telemetry"].get("sensor_mode") if room["telemetry"] else None,
@@ -32,6 +33,8 @@ def sensor_command(command: SensorCommandRequest, request: Request):
         raise HTTPException(status_code=503, detail="MQTT sensor acknowledgements are not subscribed")
     if not state["confirmed"]:
         raise HTTPException(status_code=409, detail="Fresh v2 ESP32 telemetry is required")
+    if command.operation == "mode" and command.mode != "simulation":
+        raise HTTPException(status_code=409, detail="Only Simulation Mode is available")
     if command.operation != "mode" and state["mode"] != "simulation":
         raise HTTPException(status_code=409, detail="Sensor overrides require confirmed simulation mode")
     if command.room_id and not next(room for room in state["rooms"] if room["room_id"] == command.room_id)["fresh"]:

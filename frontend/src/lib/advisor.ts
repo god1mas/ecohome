@@ -39,9 +39,9 @@ export async function getAdvisor(signal?: AbortSignal) {
   return { model, recommendations, history }
 }
 
-export async function applyRecommendation(id: DeviceId) {
+export async function applyRecommendation(id: DeviceId, takeoverPriority = false) {
   return valid<{ status: 'published'; command_id: string; device_id: DeviceId; is_on: false }>(
-    await request(`/api/ai/recommendations/${id}/apply`, { method: 'POST' }),
+    await request(`/api/ai/recommendations/${id}/apply`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ takeover_priority: takeoverPriority }) }),
     (v) => object(v) && v.status === 'published' && v.device_id === id && v.is_on === false && typeof v.command_id === 'string')
 }
 

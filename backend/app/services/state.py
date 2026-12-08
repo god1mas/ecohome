@@ -20,8 +20,10 @@ class RuntimeState:
     def __init__(self, snapshot_path: Path | None = None):
         self._lock = Lock()
         self._rooms: dict[str, dict] = {}
+        self._session_rooms: set[str] = set()
         self._acks: OrderedDict[str, dict] = OrderedDict()
         self._commands: OrderedDict[str, tuple[str, bool]] = OrderedDict()
+        self._command_sent_at: dict[str, datetime] = {}
         self._sensor_commands: OrderedDict[str, SensorCommandRequest] = OrderedDict()
         self._sensor_acks: OrderedDict[str, dict] = OrderedDict()
         self._snapshot_path = snapshot_path
@@ -99,6 +101,7 @@ class RuntimeState:
                 return False
             record["received_at_utc"] = datetime.now(timezone.utc).isoformat()
             self._rooms[sample.room_id] = record
+            self._session_rooms.add(sample.room_id)
             self._write_snapshot([self._rooms[room].copy() for room in ROOM_DEVICES if room in self._rooms])
             listener = self._listener
             processor = self._telemetry_handler
@@ -126,22 +129,32 @@ class RuntimeState:
 
     def confirmed_sensor_mode(self) -> str:
         rooms = self.rooms()
+        with self._lock:
+            if self._session_rooms != set(ROOM_DEVICES):
+                return "unknown"
         if not all(room["fresh"] and room["telemetry"] and
                    room["telemetry"].get("schema_version") == 2 for room in rooms):
             return "unknown"
         modes = {room["telemetry"].get("sensor_mode") for room in rooms}
         return next(iter(modes)) if len(modes) == 1 else "unknown"
 
+    def session_rooms(self) -> set[str]:
+        with self._lock:
+            return self._session_rooms.copy()
+
     def register_command(self, command_id: str, device_id: str, is_on: bool):
         with self._lock:
             self._commands[command_id] = (device_id, is_on)
+            self._command_sent_at[command_id] = datetime.now(timezone.utc)
             while len(self._commands) > 100:
                 old_id, _ = self._commands.popitem(last=False)
                 self._acks.pop(old_id, None)
+                self._command_sent_at.pop(old_id, None)
 
     def drop_command(self, command_id: str):
         with self._lock:
             self._commands.pop(command_id, None)
+            self._command_sent_at.pop(command_id, None)
 
     def receive_ack(self, ack: CommandAck) -> bool:
         command_id = str(ack.command_id)
@@ -193,8 +206,10 @@ class RuntimeState:
     def command_monitor(self) -> dict:
         """Bounded public diagnostics: identifiers and outcomes, never broker credentials."""
         with self._lock:
+            now = datetime.now(timezone.utc)
             devices = [{"command_id": ident, "device_id": device, "is_on": desired,
-                        "status": ("confirmed" if self._acks[ident]["ok"] else "rejected") if ident in self._acks else "pending",
+                        "status": ("confirmed" if self._acks[ident]["ok"] else "rejected") if ident in self._acks else
+                                  "timeout" if (now - self._command_sent_at[ident]).total_seconds() >= 15 else "pending",
                         "ack_at_utc": self._acks[ident]["received_at_utc"] if ident in self._acks else None}
                        for ident, (device, desired) in list(self._commands.items())[-20:]]
             sensors = [{"command_id": ident, "operation": command.operation,

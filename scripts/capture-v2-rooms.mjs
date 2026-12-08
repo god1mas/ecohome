@@ -75,7 +75,20 @@ for (const [name, label, width] of captures) {
   await call('Emulation.setEmulatedMedia', { features: [] })
   results.push({ name, width, horizontalOverflow: overflow, focused, keyboardOpensControl, clickOpensControl, clickRendered, reducedMotion })
 }
+const pageChecks = []
+for (const width of [360, 390, 768, 1440]) {
+  await call('Emulation.setDeviceMetricsOverride', { width, height: 1000, deviceScaleFactor: 1, mobile: width < 768 })
+  await call('Page.navigate', { url: 'http://localhost:5173/' })
+  await pause(900)
+  for (const label of ['Dashboard', 'Simulasi Rumah', 'Perangkat', 'Energi', 'AI Advisor', 'Pengaturan']) {
+    const found = await evaluate(`(() => { const b = [...document.querySelectorAll('nav button')].find(x => x.getAttribute('aria-label') === ${JSON.stringify(label)} || x.textContent?.trim() === ${JSON.stringify(label)}); b?.click(); return Boolean(b) })()`)
+    if (!found) throw new Error(`Page ${label} navigation unavailable`)
+    await pause(300)
+    const overflow = await evaluate('document.documentElement.scrollWidth - window.innerWidth')
+    pageChecks.push({ width, label, horizontalOverflow: overflow })
+  }
+}
 socket.close()
 await fetch(`${endpoint}/json/close/${target.id}`)
-console.log(JSON.stringify({ captures: results, consoleErrors: errors }, null, 2))
-if (errors.length || results.some((entry) => entry.horizontalOverflow > 0 || !entry.focused || !entry.keyboardOpensControl || !entry.reducedMotion)) process.exitCode = 1
+console.log(JSON.stringify({ captures: results, pageChecks, consoleErrors: errors }, null, 2))
+if (errors.length || results.some((entry) => entry.horizontalOverflow > 0 || !entry.focused || !entry.keyboardOpensControl || !entry.reducedMotion) || pageChecks.some((entry) => entry.horizontalOverflow > 0)) process.exitCode = 1

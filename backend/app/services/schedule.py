@@ -29,6 +29,8 @@ class ScheduleService:
         self.schedules = [{"id": str(uuid4()), **ScheduleInput(name=name, time=at, devices=devices).model_dump()}
                           for name, at, devices in DEFAULTS]
         self.manual_holds: set[str] = set()
+        self.manual_hold_minutes = 30
+        self.manual_expires_at: dict[str, str | None] = {}
         self.schedule_holds: set[str] = set()
         self.last_runs: dict[str, str] = {}
         self.pending: dict[str, tuple[str, str, bool, datetime]] = {}
@@ -50,6 +52,18 @@ class ScheduleService:
                 self.schedules = loaded
                 self.live_enabled = type(data["live_enabled"]) is bool and data["live_enabled"]
                 self.manual_holds = set(data.get("manual_holds", [])) & DEVICE_IDS
+                minutes = data.get("manual_hold_minutes", 30)
+                self.manual_hold_minutes = minutes if type(minutes) is int and 0 <= minutes <= 1440 else 30
+                saved_expiry = data.get("manual_expires_at", {})
+                for device_id in self.manual_holds:
+                    value = saved_expiry.get(device_id, "legacy") if isinstance(saved_expiry, dict) else "legacy"
+                    if value == "legacy":
+                        value = (datetime.now(timezone.utc) + timedelta(minutes=30)).isoformat()
+                    if value is not None:
+                        parsed = datetime.fromisoformat(value)
+                        if parsed.tzinfo is None:
+                            raise ValueError("naive hold expiry")
+                    self.manual_expires_at[device_id] = value
                 self.schedule_holds = set(data.get("schedule_holds", [])) & DEVICE_IDS
                 self.last_runs = {k: v for k, v in data.get("last_runs", {}).items() if len(k) < 100 and len(v) < 20}
             except (OSError, ValueError, KeyError, TypeError):
@@ -61,6 +75,8 @@ class ScheduleService:
         try:
             atomic_json(self.path, {"schema_version": 1, "live_enabled": self.live_enabled,
                                     "schedules": self.schedules, "manual_holds": sorted(self.manual_holds),
+                                    "manual_hold_minutes": self.manual_hold_minutes,
+                                    "manual_expires_at": self.manual_expires_at,
                                     "schedule_holds": sorted(self.schedule_holds), "last_runs": self.last_runs})
             self.persistence_status = "ok"
         except OSError:
@@ -68,8 +84,11 @@ class ScheduleService:
 
     def view(self) -> dict:
         with self._lock:
+            self._expire_holds()
             return {"live_enabled": self.live_enabled, "schedules": list(self.schedules),
                     "manual_holds": sorted(self.manual_holds), "schedule_holds": sorted(self.schedule_holds),
+                    "manual_hold_minutes": self.manual_hold_minutes,
+                    "manual_expires_at": self.manual_expires_at.copy(),
                     "pending": [{"command_id": ident, "schedule_id": item[0], "device_id": item[1]}
                                 for ident, item in self.pending.items()], "persistence": self.persistence_status}
 
@@ -108,22 +127,52 @@ class ScheduleService:
 
     def is_held(self, device_id: str) -> bool:
         with self._lock:
+            self._expire_holds()
             return device_id in self.manual_holds or device_id in self.schedule_holds
+
+    def _expire_holds(self):
+        now = datetime.now(timezone.utc)
+        expired = [device for device, at in self.manual_expires_at.items()
+                   if at is not None and datetime.fromisoformat(at) <= now]
+        for device in expired:
+            self.manual_holds.discard(device)
+            self.manual_expires_at.pop(device, None)
+            self.energy.log_activity("manual_expired", "Prioritas manual berakhir; perangkat tidak diubah", device)
+        if expired:
+            self._save()
+
+    def set_manual_duration(self, minutes: int):
+        with self._lock:
+            if type(minutes) is not int or not 0 <= minutes <= 1440:
+                raise ValueError("manual duration must be 0..1440 minutes")
+            self.manual_hold_minutes = minutes
+            self._save()
 
     def manual_override(self, device_id: str):
         with self._lock:
             self.manual_holds.add(device_id)
+            self.manual_expires_at[device_id] = ((datetime.now(timezone.utc) + timedelta(minutes=self.manual_hold_minutes)).isoformat()
+                                                  if self.manual_hold_minutes else None)
             self.schedule_holds.discard(device_id)
             self._save()
 
     def release(self, device_id: str):
         with self._lock:
             self.manual_holds.discard(device_id)
+            self.manual_expires_at.pop(device_id, None)
             self.schedule_holds.discard(device_id)
+            self._save()
+
+    def release_all(self):
+        with self._lock:
+            self.manual_holds.clear()
+            self.manual_expires_at.clear()
+            self.schedule_holds.clear()
             self._save()
 
     def tick(self, clock: dict, rooms: list[dict], mqtt_connected: bool):
         with self._lock:
+            self._expire_holds()
             now_utc = datetime.now(timezone.utc)
             for ident, (schedule_id, device_id, desired, sent) in list(self.pending.items()):
                 if (now_utc - sent).total_seconds() > 15:
@@ -131,7 +180,7 @@ class ScheduleService:
                     self.energy.log_activity("schedule_timeout", "Ack jadwal tidak diterima", device_id, ident)
             mode = clock["mode"]
             ready = clock["ready"] and mqtt_connected and all(room["fresh"] for room in rooms)
-            active = ready and (mode == "simulation" and clock["playing"] or mode == "live" and self.live_enabled)
+            active = ready and mode == "simulation" and clock["playing"]
             current = datetime.fromisoformat(clock["now"]).astimezone(WIB)
             previous = self.last_at
             same = self.last_mode == mode and self.last_epoch == clock["epoch"]
@@ -160,8 +209,11 @@ class ScheduleService:
                     self._save()
                     for device_id, desired in entry["devices"].items():
                         room = next((r for r in rooms if any(d["device_id"] == device_id for d in (r["telemetry"] or {}).get("devices", []))), None)
-                        if device_id in self.manual_holds or device_id in pending_devices or room is None or not room["fresh"]:
-                            self.energy.log_activity("schedule_skipped", "Manual/pending/stale menghalangi jadwal", device_id)
+                        reason = ("prioritas manual aktif" if device_id in self.manual_holds else
+                                  "perintah lain menunggu ack" if device_id in pending_devices else
+                                  "telemetri ruang tidak segar" if room is None or not room["fresh"] else None)
+                        if reason:
+                            self.energy.log_activity("schedule_skipped", f"{entry['name']} dilewati: {reason}", device_id)
                             continue
                         command_id = self.publish(CommandRequest(device_id=device_id, is_on=desired))
                         if command_id is None:

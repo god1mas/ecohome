@@ -6,6 +6,7 @@ export type SimulationState = {
   mode: SimulationMode
   confirmed: boolean
   mqtt_connected: boolean
+  negotiation?: { status: string; attempts: number; acknowledged: boolean; command_id: string | null }
   rooms: { room_id: RoomId; fresh: boolean; sensor_mode: 'live' | 'simulation' | null;
     raw_sensors: SensorReadings | null; sensor_sources: SensorSources | null; received_at_utc: string | null }[]
 }

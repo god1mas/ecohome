@@ -29,7 +29,7 @@ export function useAdvisor() {
     const current = controllers.current
     return () => { controller.abort(); window.clearTimeout(initial); window.clearInterval(timer); current.forEach((item) => item.abort()) }
   }, [refresh])
-  const apply = async (id: DeviceId) => {
+  const apply = async (id: DeviceId, takeoverPriority = false) => {
     if (active.current.has(id)) return
     active.current.add(id)
     const controller = new AbortController()
@@ -37,7 +37,7 @@ export function useAdvisor() {
     setPending((previous) => ({ ...previous, [id]: true }))
     setFeedback((previous) => ({ ...previous, [id]: undefined }))
     try {
-      const command = await applyRecommendation(id)
+      const command = await applyRecommendation(id, takeoverPriority)
       const deadline = Date.now() + 15000
       while (Date.now() < deadline && !controller.signal.aborted) {
         const ack = await getCommandAck(command.command_id, controller.signal)

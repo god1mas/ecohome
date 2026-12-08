@@ -1,12 +1,17 @@
 """Local, advisory-only Phase 06 AI API."""
 
 from fastapi import APIRouter, HTTPException, Query, Request
+from pydantic import BaseModel
 
 from app.schemas.advisor import (ApplyResult, DecisionHistory, DismissResult, ModelInfo,
                                  RecommendationList, valid_recommendation_id)
 from app.services.advisor import AdvisorError
 
 router = APIRouter(prefix="/ai", tags=["advisor"])
+
+
+class ApplyOptions(BaseModel):
+    takeover_priority: bool = False
 
 
 @router.get("/model", response_model=ModelInfo)
@@ -20,11 +25,11 @@ def recommendations(request: Request):
 
 
 @router.post("/recommendations/{recommendation_id}/apply", status_code=202, response_model=ApplyResult)
-def apply(recommendation_id: str, request: Request):
+def apply(recommendation_id: str, request: Request, options: ApplyOptions | None = None):
     if not valid_recommendation_id(recommendation_id):
         raise HTTPException(status_code=404, detail="Unknown recommendation")
     try:
-        return request.app.state.advisor.apply(recommendation_id)
+        return request.app.state.advisor.apply(recommendation_id, takeover=options.takeover_priority if options else False)
     except AdvisorError as error:
         raise HTTPException(status_code=error.status, detail=error.detail) from error
 

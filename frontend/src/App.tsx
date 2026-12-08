@@ -6,10 +6,12 @@ import { API_BASE_URL } from './config'
 import { useEcoHome } from './hooks/useEcoHome'
 import { useEnergy } from './hooks/useEnergy'
 import { useAdvisor } from './hooks/useAdvisor'
+import { usePriorities } from './hooks/usePriorities'
 import { useSimulation } from './hooks/useSimulation'
 import { SimulationPanel } from './SimulationPanel'
 import { SchedulesPanel } from './SchedulesPanel'
 import { RoomExperience } from './RoomExperience'
+import { HeaderClockControls } from './HeaderClockControls'
 import { ConnectionMonitor } from './ConnectionMonitor'
 import { AdvisorPage } from './AdvisorPage'
 import { AutomationSettings, DeviceMode, EnergyPage } from './EnergyViews'
@@ -74,7 +76,7 @@ function RoomCard({ id, data }: { id: RoomId; data: Data }) {
   const count = live?.devices.filter((device) => data.confirmedOn(device.device_id, live)).length ?? 0
   return <section className="min-w-0 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
     <div className="mb-5 flex items-start justify-between gap-2"><div><h3 className="text-lg font-semibold">{ROOMS[id].name}</h3><p className="mt-1 text-xs text-slate-500">{ageText(sample, data.now)}</p></div>
-      <span className={'rounded-full px-2.5 py-1 text-xs font-medium ' + (fresh ? 'bg-green-50 text-green-800' : 'bg-slate-100 text-slate-600')}>{fresh ? 'Langsung' : sample ? 'Data lama' : 'Belum ada data'}</span></div>
+      <span className={'rounded-full px-2.5 py-1 text-xs font-medium ' + (fresh ? 'bg-green-50 text-green-800' : 'bg-slate-100 text-slate-600')}>{fresh ? 'Segar' : sample ? 'Data lama' : 'Belum ada data'}</span></div>
     <div className="grid grid-cols-2 gap-2.5">
       <Sensor icon={Thermometer} name="Suhu" value={live?.temperature_c == null ? '—' : format(live.temperature_c) + ' °C'} />
       <Sensor icon={Droplets} name="Kelembapan" value={live?.humidity_pct == null ? '—' : format(live.humidity_pct) + ' %'} />
@@ -127,18 +129,20 @@ function Dashboard({ data, openDevices }: { data: Data; openDevices: () => void 
     <div><h2 className="mb-4 text-lg font-semibold">Tren telemetri</h2><div className="grid gap-4 xl:grid-cols-2"><Trend data={data} field="temperature_c" title="Suhu ruangan" unit="°C" /><Trend data={data} field="humidity_pct" title="Kelembapan ruangan" unit="%" /></div></div>
   </div>
 }
-function DeviceCard({ id, data, energy }: { id: DeviceId; data: Data; energy: ReturnType<typeof useEnergy> }) {
+function DeviceCard({ id, data, energy, priorities, simulationReady }: { id: DeviceId; data: Data; energy: ReturnType<typeof useEnergy>; priorities: ReturnType<typeof usePriorities>; simulationReady: boolean }) {
   const device = DEVICES[id]
   const sample = sampleOf(data, device.roomId)
   const fresh = data.liveRooms.includes(device.roomId)
   const state = fresh ? data.confirmedOn(id, sample) : null
   const pending = data.pending[id]
-  const disabled = !fresh || !data.mqttConnected || Boolean(pending)
+  const disabled = !fresh || !data.mqttConnected || !simulationReady || Boolean(pending)
   const Icon = device.kind === 'lamp' ? Lightbulb : device.kind === 'ac' ? Snowflake : Fan
-  const reason = !data.mqttConnected ? 'MQTT terputus' : !fresh ? 'Telemetri ruang tidak segar' : pending ? 'Menunggu konfirmasi ESP32' : null
+  const reason = !data.mqttConnected ? 'MQTT terputus' : !fresh ? 'Telemetri ruang tidak segar' : !simulationReady ? 'Menunggu Mode Simulasi ESP32' : pending ? 'Menunggu konfirmasi ESP32' : null
   return <div className="flex min-w-0 items-start gap-3 rounded-xl border border-slate-200 p-4">
     <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-green-50 text-green-700"><Icon size={20} /></span>
     <div className="min-w-0 flex-1"><p className="font-medium">{device.name}</p><p className="mt-0.5 text-xs text-slate-500">{device.watts} W · {state === null ? 'Status tidak tersedia' : state ? 'Menyala' : 'Mati'}</p><DeviceMode id={id} energy={energy} />
+      <p className="mt-2 text-xs text-slate-600">Prioritas: {priorities.label(id)}{priorities.data?.manual_holds.includes(id) ? priorities.data.manual_expires_at[id] ? ' · sampai ' + new Date(priorities.data.manual_expires_at[id]!).toLocaleTimeString('id-ID') : ' · permanen' : ''}</p>
+      {priorities.held(id) && <button type="button" disabled={priorities.busy} onClick={() => void priorities.release(id)} className="mt-1 rounded border border-slate-300 px-2 py-1 text-xs disabled:opacity-50">Lepaskan prioritas</button>}
       {pending && <p role="status" className="mt-2 text-xs text-amber-700">Perintah dikirim · menunggu konfirmasi…</p>}
       {!pending && data.feedback[id] && <p role={data.feedback[id]?.tone === 'error' ? 'alert' : 'status'} className={'mt-2 text-xs ' + (data.feedback[id]?.tone === 'error' ? 'text-red-700' : 'text-green-700')}>{data.feedback[id]?.message}</p>}
       {reason && !pending && <p className="mt-2 text-xs text-slate-500">{reason}</p>}
@@ -150,13 +154,13 @@ function DeviceCard({ id, data, energy }: { id: DeviceId; data: Data; energy: Re
     </button>
   </div>
 }
-function Devices({ data, energy }: { data: Data; energy: ReturnType<typeof useEnergy> }) {
+function Devices({ data, energy, priorities, simulationReady }: { data: Data; energy: ReturnType<typeof useEnergy>; priorities: ReturnType<typeof usePriorities>; simulationReady: boolean }) {
   return <div className="space-y-6"><div><h2 className="text-2xl font-semibold">Perangkat</h2><p className="mt-2 text-sm text-slate-500">Kendalikan enam perangkat virtual. Status berubah setelah konfirmasi ESP32.</p></div>
-    <div className="rounded-xl border border-slate-200 bg-white p-4 text-sm text-slate-600">Otomasi {energy.data?.automation.enabled ? 'aktif' : 'nonaktif'}. Mode otomatis diatur per perangkat; kontrol manual mengembalikan perangkat ke mode manual.</div>
+    <div className="rounded-xl border border-slate-200 bg-white p-4 text-sm text-slate-600">Otomasi {energy.data?.automation.enabled ? 'aktif' : 'nonaktif'}. Melepas prioritas tidak mengaktifkan otomasi sensor atau mengubah status perangkat. <button type="button" disabled={priorities.busy || !priorities.data || ![...priorities.data.manual_holds, ...priorities.data.schedule_holds].length} onClick={() => void priorities.release()} className="mt-2 block rounded border border-slate-300 px-3 py-1.5 disabled:opacity-50">Lepaskan Semua Prioritas</button>{priorities.error && <span role="alert">{priorities.error}</span>}</div>
     {!data.mqttConnected && <div role="alert" className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">Broker MQTT tidak terhubung. Kontrol perangkat dinonaktifkan.</div>}
     <div className="grid gap-4 xl:grid-cols-2">{ROOM_IDS.map((roomId) => <section key={roomId} className="min-w-0 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
       <div className="mb-4 flex items-center justify-between gap-2"><h3 className="font-semibold">{ROOMS[roomId].name}</h3><span className={'text-xs ' + (data.liveRooms.includes(roomId) ? 'text-green-700' : 'text-slate-500')}>{data.liveRooms.includes(roomId) ? 'Data langsung' : 'Data tidak segar'}</span></div>
-      <div className="space-y-3">{(Object.keys(DEVICES) as DeviceId[]).filter((id) => DEVICES[id].roomId === roomId).map((id) => <DeviceCard key={id} id={id} data={data} energy={energy} />)}</div>
+      <div className="space-y-3">{(Object.keys(DEVICES) as DeviceId[]).filter((id) => DEVICES[id].roomId === roomId).map((id) => <DeviceCard key={id} id={id} data={data} energy={energy} priorities={priorities} simulationReady={simulationReady} />)}</div>
     </section>)}</div>
   </div>
 }
@@ -190,6 +194,7 @@ export default function App() {
   const energy = useEnergy()
   const advisor = useAdvisor()
   const simulation = useSimulation()
+  const priorities = usePriorities()
   return <div className="min-h-screen bg-slate-50 text-slate-900">
     <Navigation page={page} setPage={setPage} />
     <div className="min-w-0 lg:pl-60">
@@ -197,15 +202,15 @@ export default function App() {
         <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2 lg:hidden"><span className="grid h-9 w-9 place-items-center rounded-xl bg-green-700 text-white"><Leaf size={19} /></span><b>EcoHome</b></div>
           <div className="hidden lg:block"><p className="text-xs text-slate-500">Sistem rumah pintar</p><h1 className="text-sm font-semibold">{navigation.find((item) => item.id === page)?.label}</h1></div>
-          <div className="flex flex-wrap items-center gap-3"><span className="text-xs font-medium text-slate-600">{simulation.clock?.source === 'virtual' ? 'Waktu virtual' : simulation.clock?.source === 'actual' ? 'Waktu Jakarta' : 'Waktu belum terkonfirmasi'}: {simulation.clock && simulation.clock.mode !== 'unknown' ? new Intl.DateTimeFormat('id-ID', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Jakarta' }).format(new Date(simulation.clock.now)) : '—'}</span><StatusPills data={data} /></div>
+          <div className="flex min-w-0 flex-wrap items-center gap-3"><HeaderClockControls simulation={simulation} /><StatusPills data={data} /></div>
         </div>
       </header>
       <main className="mx-auto max-w-7xl px-4 pb-28 pt-7 sm:px-6 lg:px-8 lg:pb-10">
         {page === 'dashboard' && <Dashboard data={data} openDevices={() => setPage('devices')} />}
-        {page === 'rooms' && <RoomExperience home={data} simulation={simulation} advisor={advisor} />}
-        {page === 'devices' && <Devices data={data} energy={energy} />}
-        {page === 'energy' && <EnergyPage energy={energy} mqttConnected={data.mqttConnected} sensorMode={simulation.state?.mode ?? 'unknown'} />}
-        {page === 'advisor' && <AdvisorPage advisor={advisor} home={data} />}
+        {page === 'rooms' && <RoomExperience home={data} simulation={simulation} advisor={advisor} priorities={priorities} />}
+        {page === 'devices' && <Devices data={data} energy={energy} priorities={priorities} simulationReady={simulation.state?.mode === 'simulation' && simulation.state.confirmed} />}
+        {page === 'energy' && <EnergyPage energy={energy} mqttConnected={data.mqttConnected} />}
+        {page === 'advisor' && <AdvisorPage advisor={advisor} home={data} simulationReady={simulation.state?.mode === 'simulation' && simulation.state.confirmed} />}
         {page === 'settings' && <Settings data={data} energy={energy} simulation={simulation} />}
       </main>
     </div>

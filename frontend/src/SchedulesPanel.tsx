@@ -5,7 +5,8 @@ import { request } from './lib/api'
 
 type Schedule = { id: string; name: string; time: string; devices: Partial<Record<DeviceId, boolean>>; enabled: boolean }
 type ScheduleView = { live_enabled: boolean; schedules: Schedule[]; manual_holds: DeviceId[];
-  schedule_holds: DeviceId[]; pending: { command_id: string; schedule_id: string; device_id: DeviceId }[]; persistence: string }
+  schedule_holds: DeviceId[]; manual_hold_minutes: number; manual_expires_at: Partial<Record<DeviceId, string | null>>;
+  pending: { command_id: string; schedule_id: string; device_id: DeviceId }[]; persistence: string }
 const ids = Object.keys(DEVICES) as DeviceId[]
 
 export function SchedulesPanel() {
@@ -17,10 +18,11 @@ export function SchedulesPanel() {
   const [newDesired, setNewDesired] = useState(true)
   const [busy, setBusy] = useState(false)
   const [feedback, setFeedback] = useState<string | null>(null)
+  const [duration, setDuration] = useState<number | null>(null)
   const refresh = useCallback(async () => {
     try {
       const data = await request('/api/schedules') as ScheduleView
-      if (Array.isArray(data?.schedules) && typeof data.live_enabled === 'boolean') setView(data)
+      if (Array.isArray(data?.schedules) && typeof data.manual_hold_minutes === 'number') { setView(data); setDuration((previous) => previous ?? data.manual_hold_minutes) }
     } catch { setFeedback('Jadwal belum tersedia dari backend.') }
   }, [])
   useEffect(() => {
@@ -39,8 +41,8 @@ export function SchedulesPanel() {
     finally { setBusy(false) }
   }
   return <section className="space-y-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-    <div><h3 className="text-lg font-semibold">Jadwal harian</h3><p className="mt-1 text-sm text-slate-500">Jadwal mengikuti jam aktual di Mode Langsung dan jam virtual di Mode Simulasi. Perintah dikirim ke ESP32; keberhasilan menunggu ack.</p></div>
-    <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={view?.live_enabled ?? false} disabled={!view || busy} onChange={(event) => void mutate('/api/schedules/settings', 'PUT', { live_enabled: event.target.checked })} />Aktifkan jadwal di Mode Langsung (awal: nonaktif)</label>
+    <div><h3 className="text-lg font-semibold">Jadwal harian</h3><p className="mt-1 text-sm text-slate-500">Jadwal hanya mengikuti jam virtual. Prioritas manual dapat membuat jadwal dilewati; alasannya dicatat di aktivitas. Publikasi perintah menunggu ack ESP32.</p></div>
+    <div className="flex flex-wrap items-end gap-2 text-sm"><label>Durasi prioritas manual (menit; 0 = permanen)<input type="number" min="0" max="1440" step="1" value={duration ?? 30} onChange={(event) => setDuration(Number(event.target.value))} className="mt-1 block w-32 rounded border border-slate-300 px-2 py-1.5" /></label><button type="button" disabled={busy || duration === null || !Number.isInteger(duration) || duration < 0 || duration > 1440} onClick={() => void mutate('/api/schedules/manual-duration', 'PUT', { minutes: duration })} className="rounded bg-green-700 px-3 py-1.5 text-white disabled:opacity-50">Simpan durasi</button></div>
     {feedback && <p role="status" className="text-sm text-slate-600">{feedback}</p>}
     <div className="grid gap-3">{view?.schedules.map((entry) => {
       const draft = drafts[entry.id] ?? entry
@@ -61,6 +63,7 @@ export function SchedulesPanel() {
         <button type="submit" disabled={busy || !newName.trim()} className="rounded bg-green-700 px-3 py-1.5 text-sm text-white disabled:opacity-50">Tambah</button></div>
     </form>
     {view && <div className="text-xs text-slate-600">Prioritas manual: {view.manual_holds.length ? view.manual_holds.join(', ') : 'tidak ada'} · Prioritas jadwal: {view.schedule_holds.length ? view.schedule_holds.join(', ') : 'tidak ada'} · Menunggu ack: {view.pending.length}</div>}
-    {view && [...new Set([...view.manual_holds, ...view.schedule_holds])].length > 0 && <div className="flex flex-wrap gap-2">{[...new Set([...view.manual_holds, ...view.schedule_holds])].map((id) => <button key={id} type="button" disabled={busy} onClick={() => void mutate('/api/schedules/release/' + id, 'POST')} className="rounded border border-slate-300 px-2 py-1 text-xs disabled:opacity-50">Lepas prioritas {DEVICES[id].shortName} · {DEVICES[id].roomId}</button>)}</div>}
+    {view && [...new Set([...view.manual_holds, ...view.schedule_holds])].length > 0 && <div className="flex flex-wrap gap-2">{[...new Set([...view.manual_holds, ...view.schedule_holds])].map((id) => <button key={id} type="button" disabled={busy} onClick={() => void mutate('/api/schedules/release/' + id, 'POST')} className="rounded border border-slate-300 px-2 py-1 text-xs disabled:opacity-50">Lepas prioritas {DEVICES[id].shortName} · {DEVICES[id].roomId}</button>)}<button type="button" disabled={busy} onClick={() => { if (window.confirm('Lepaskan seluruh prioritas? Status perangkat tidak berubah dan otomasi sensor tidak diaktifkan.')) void mutate('/api/schedules/release-all', 'POST') }} className="rounded border border-amber-300 px-2 py-1 text-xs disabled:opacity-50">Lepaskan Semua Prioritas</button></div>}
+    <p className="text-xs text-slate-500">Melepas prioritas tidak menyalakan atau mematikan perangkat, dan tidak mengaktifkan otomasi sensor. Atur mode otomasi secara terpisah.</p>
   </section>
 }

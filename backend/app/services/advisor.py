@@ -158,10 +158,14 @@ class AdvisorService:
                         continue
                     if device_id in self._dismissed:
                         continue
-                    conflict = ("Prioritas jadwal/manual aktif untuk perangkat ini" if self._schedule is not None and self._schedule.is_held(device_id) else
+                    command_pending = any(row["device_id"] == device_id and row["status"] == "pending"
+                                          for row in self._state.command_monitor()["device_commands"])
+                    schedule_pending = self._schedule is not None and any(
+                        row[1] == device_id for row in self._schedule.pending.values())
+                    conflict = ("Perintah perangkat masih menunggu ack" if device_id in pending or command_pending or schedule_pending else
+                                "Prioritas jadwal/manual aktif untuk perangkat ini" if self._schedule is not None and self._schedule.is_held(device_id) else
                                 "Otomasi aktif untuk perangkat ini" if automation["enabled"] and
-                                automation["modes"][device_id] == "automatic" else
-                                "Perintah perangkat masih menunggu ack" if device_id in pending else None)
+                                automation["modes"][device_id] == "automatic" else None)
                     kwh = watts / 1000
                     recommendations.append({"recommendation_id": device_id, "device_id": device_id,
                                             "room_id": room["room_id"], "predicted_class": 1,
@@ -184,25 +188,33 @@ class AdvisorService:
         self._save()
         return row
 
-    def apply(self, device_id: str):
+    def apply(self, device_id: str, takeover: bool = False):
         with self._lock:
-            item = next((row for row in self.recommendations()["recommendations"]
-                         if row["device_id"] == device_id), None)
-            if item is None:
-                raise AdvisorError(409, "Rekomendasi tidak lagi berlaku atau data tidak segar")
-            if not item["actionable"]:
-                raise AdvisorError(409, item["action_block_reason"])
-            if any(row["status"] == "published" and row["device_id"] == device_id for row in self._decisions):
-                raise AdvisorError(409, "Perintah rekomendasi masih menunggu ack")
-            command_id = self._mqtt.publish_command(CommandRequest(device_id=device_id, is_on=False))
-            if command_id is None:
-                raise AdvisorError(503, "MQTT tidak terhubung")
-            self._automation.manual_override(device_id)
-            if self._schedule is not None:
-                self._schedule.manual_override(device_id)
-            self._automation.note_manual(command_id, device_id, False)
-            self._record(device_id, "published", "Perintah OFF dipublikasikan; menunggu ack ESP32", command_id)
-            return {"status": "published", "command_id": command_id, "device_id": device_id, "is_on": False}
+            # Serialize validation and publication with schedule ticks and priority changes.
+            from contextlib import nullcontext
+            with self._schedule._lock if self._schedule is not None else nullcontext():
+                item = next((row for row in self.recommendations()["recommendations"]
+                             if row["device_id"] == device_id), None)
+                if item is None:
+                    raise AdvisorError(409, "Rekomendasi tidak lagi berlaku atau data tidak segar")
+                priority_only = item["action_block_reason"] == "Prioritas jadwal/manual aktif untuk perangkat ini"
+                if not item["actionable"] and not (takeover and priority_only):
+                    raise AdvisorError(409, item["action_block_reason"])
+                if any(row["status"] == "published" and row["device_id"] == device_id for row in self._decisions):
+                    raise AdvisorError(409, "Perintah rekomendasi masih menunggu ack")
+                command_id = self._mqtt.publish_command(CommandRequest(device_id=device_id, is_on=False))
+                if command_id is None:
+                    raise AdvisorError(503, "MQTT tidak terhubung")
+                # The previous hold is kept if publication fails. Only this device is replaced.
+                self._automation.manual_override(device_id)
+                if self._schedule is not None:
+                    self._schedule.manual_override(device_id)
+                self._automation.note_manual(command_id, device_id, False)
+                self._record(device_id, "published", "Perintah OFF dipublikasikan; menunggu ack ESP32", command_id)
+                early_ack = self._state.ack(command_id)
+                if early_ack is not None:
+                    self.on_ack(early_ack)
+                return {"status": "published", "command_id": command_id, "device_id": device_id, "is_on": False}
 
     def dismiss(self, device_id: str):
         with self._lock:

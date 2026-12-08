@@ -1,5 +1,6 @@
 import { BrainCircuit, CircleAlert, Clock3, Leaf, Lightbulb, Sparkles, Wallet } from 'lucide-react'
 import { DEVICES, ROOMS } from './lib/contract'
+import { AdvisorAction } from './AdvisorAction'
 import type { useAdvisor } from './hooks/useAdvisor'
 import type { useEcoHome } from './hooks/useEcoHome'
 
@@ -10,7 +11,7 @@ const number = (value: number, digits = 2) => new Intl.NumberFormat('id-ID', { m
 const percent = (value: number) => number(value * 100, 2) + '%'
 const statusLabel: Record<string, string> = { dismissed: 'Ditutup', published: 'Menunggu ack', confirmed: 'Dikonfirmasi ESP32', rejected: 'Ditolak ESP32', timeout: 'Waktu tunggu habis', unknown_after_restart: 'Status tidak diketahui setelah restart' }
 
-export function AdvisorPage({ advisor, home }: { advisor: Advisor; home: Home }) {
+export function AdvisorPage({ advisor, home, simulationReady }: { advisor: Advisor; home: Home; simulationReady: boolean }) {
   const data = advisor.data
   const online = home.backendOnline && home.mqttConnected && !advisor.error
   const fresh = online ? home.liveRooms.length : 0
@@ -37,8 +38,8 @@ export function AdvisorPage({ advisor, home }: { advisor: Advisor; home: Home })
         <p className="mt-4 text-sm leading-relaxed text-slate-600">{item.explanation}</p><div className="mt-4 grid gap-2 rounded-xl bg-slate-50 p-3 text-xs text-slate-600 sm:grid-cols-2"><span>Suhu {number(item.observations.temperature_c, 1)}°C</span><span>Kelembapan {number(item.observations.humidity_pct, 1)}%</span><span>Cahaya {number(item.observations.light_lux, 0)} lux</span><span>Gerakan {item.observations.motion_detected ? 'terdeteksi' : 'tidak terdeteksi'}</span></div>
         <p className="mt-4 text-sm font-medium">Saran: matikan · {item.potential_power_reduction_w} W · {number(item.hypothetical_one_hour_kwh, 3)} kWh / Rp{number(item.hypothetical_one_hour_cost_rp)} per jam</p>
         <p className="mt-1 text-xs text-slate-500">Skor model {percent(item.model_score)} — bukan probabilitas terkalibrasi.</p>
-        {item.action_block_reason && <p className="mt-2 text-xs text-amber-700">{item.action_block_reason}</p>}
-        <div className="mt-4 flex flex-wrap gap-2"><button type="button" disabled={busy || !item.actionable || !online || !home.liveRooms.includes(item.room_id)} onClick={() => void advisor.apply(item.device_id)} className="rounded-xl bg-green-700 px-4 py-2 text-sm font-medium text-white disabled:opacity-50">{busy ? 'Menunggu ack…' : 'Terapkan: matikan'}</button><button type="button" disabled={busy || !online} onClick={() => void advisor.dismiss(item.device_id)} className="rounded-xl border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 disabled:opacity-50">Tutup saran</button></div>
+        <AdvisorAction item={item} advisor={advisor} ready={online && simulationReady && home.liveRooms.includes(item.room_id)} />
+        <button type="button" disabled={busy || !online} onClick={() => void advisor.dismiss(item.device_id)} className="mt-2 rounded-xl border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 disabled:opacity-50">Tutup saran</button>
       </article>
     })}</div> : <div className={card + ' text-sm text-slate-500'}>{online && data.model.status === 'available' ? data.recommendations.assessments.some((item) => item.status === 'skipped') ? 'Belum ada saran yang dapat ditampilkan; sebagian sensor atau ruang belum siap.' : 'Tidak ada potensi pemborosan yang ditandai pada perangkat aktif.' : 'Saran langsung tidak tersedia.'}</div>}</section>
     {Object.entries(advisor.feedback).map(([id, feedback]) => feedback && <p key={id} role={feedback.tone === 'error' ? 'alert' : 'status'} className={'rounded-xl border p-3 text-sm ' + (feedback.tone === 'error' ? 'border-red-200 bg-red-50 text-red-800' : 'border-green-200 bg-green-50 text-green-800')}>{DEVICES[id as keyof typeof DEVICES]?.name}: {feedback.message}</p>)}

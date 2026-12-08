@@ -6,4 +6,4 @@ Ledger virtual baru (`data/runtime/virtual-energy-hourly.csv`) hanya menerima te
 
 `GET /api/energy/virtual?period=hourly|daily&limit=1..336` mengembalikan ringkasan, rincian, riwayat, dan snapshot jam. Tanggal hari virtual digunakan untuk ringkasan, termasuk saat koneksi terputus. Tarif simulasi bersama berasal dari pengaturan energi yang sudah ada; ini bukan tarif resmi PLN. Angka energi adalah estimasi, bukan pengukuran listrik.
 
-Di UI Energi, tab Langsung dan Simulasi dipisahkan. Dalam Mode Simulasi, tampilan awal memilih ledger Simulasi; pengguna dapat membuka riwayat Live secara eksplisit. AI membaca nilai sensor efektif dari telemetri ESP32 dan tetap membutuhkan persetujuan pengguna untuk tindakan MQTT.
+UI Energi hanya menampilkan Analitik Energi Simulasi dari ledger virtual. Berkas dan endpoint ledger Live v1 tetap ada untuk kompatibilitas/arsip, tetapi tidak muncul sebagai tab normal dan tidak dicampur dengan riwayat virtual. AI membaca sensor efektif dari telemetri ESP32 dan tetap membutuhkan tindakan pengguna untuk perintah MQTT.

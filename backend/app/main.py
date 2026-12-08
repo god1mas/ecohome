@@ -23,6 +23,7 @@ from app.services.advisor import AdvisorService
 from app.services.clock import VirtualClock
 from app.services.schedule import ScheduleService
 from app.services.virtual_energy import VirtualEnergyService
+from app.services.simulation_negotiator import SimulationNegotiator
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -31,6 +32,7 @@ async def lifespan(app: FastAPI):
     app.state.mqtt.start()
     async def tick_clock():
         while True:
+            app.state.simulation_negotiator.tick()
             mode = app.state.runtime.confirmed_sensor_mode()
             connected = app.state.mqtt.status == "connected"
             snapshot = app.state.clock.snapshot(mode, mode != "unknown" and connected)
@@ -54,6 +56,7 @@ def create_app(config: MqttConfig | None = None, state: RuntimeState | None = No
     api.state.runtime = state if state is not None else RuntimeState(ROOT / "data/runtime/latest-telemetry.json")
     api.state.events = TelemetryEvents()
     api.state.mqtt = MqttBridge(config if config is not None else mqtt_config(), api.state.runtime)
+    api.state.simulation_negotiator = SimulationNegotiator(api.state.runtime, api.state.mqtt)
     api.state.energy = EnergyService(api.state.runtime.runtime_dir)
     api.state.virtual_energy = VirtualEnergyService(api.state.runtime.runtime_dir, api.state.energy.tariff)
     api.state.clock = VirtualClock(api.state.runtime.runtime_dir / "virtual-clock.json" if api.state.runtime.runtime_dir else None)
