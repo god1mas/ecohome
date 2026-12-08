@@ -12,13 +12,15 @@ import paho.mqtt.client as mqtt
 from pydantic import ValidationError
 
 from app.core.mqtt_config import MqttConfig
-from app.schemas.messaging import CommandAck, CommandRequest, ROOM_DEVICES, Telemetry
+from app.schemas.messaging import CommandAck, CommandRequest, ROOM_DEVICES, SensorAck, SensorCommandRequest, Telemetry
 from app.services.state import RuntimeState
 
 log = logging.getLogger(__name__)
 BASE = "ecohome/v1"
 TELEMETRY_TOPICS = {f"{BASE}/telemetry/{room}": room for room in ROOM_DEVICES}
 ACK_TOPIC = f"{BASE}/acks"
+SENSOR_CONTROL_TOPIC = "ecohome/v2/sensor-control"
+SENSOR_ACK_TOPIC = "ecohome/v2/sensor-acks"
 
 
 class MqttBridge:
@@ -40,6 +42,11 @@ class MqttBridge:
         with self._lock:
             return self._status
 
+    @property
+    def sensor_control_ready(self) -> bool:
+        with self._lock:
+            return self._status == "connected" and SENSOR_ACK_TOPIC in self._confirmed_subscriptions
+
     def _set_status(self, status: str):
         with self._lock:
             was_connected = self._status == "connected"
@@ -50,7 +57,7 @@ class MqttBridge:
     def diagnostics(self) -> dict:
         with self._lock:
             return {"connection": self._status, "client_id": self.client_id,
-                    "expected_subscriptions": len(TELEMETRY_TOPICS) + 1,
+                    "expected_subscriptions": len(TELEMETRY_TOPICS) + 2,
                     "confirmed_subscriptions": sorted(self._confirmed_subscriptions),
                     "failed_subscriptions": sorted(self._failed_subscriptions)}
 
@@ -89,7 +96,7 @@ class MqttBridge:
             self._pending_subscriptions.clear()
             self._confirmed_subscriptions.clear()
             self._failed_subscriptions.clear()
-        for topic in (*TELEMETRY_TOPICS, ACK_TOPIC):
+        for topic in (*TELEMETRY_TOPICS, ACK_TOPIC, SENSOR_ACK_TOPIC):
             result, mid = client.subscribe(topic, qos=1)
             with self._lock:
                 if result == mqtt.MQTT_ERR_SUCCESS:
@@ -131,6 +138,9 @@ class MqttBridge:
             elif message.topic == ACK_TOPIC:
                 if not self.state.receive_ack(CommandAck.model_validate(payload)):
                     log.warning("Ignored unmatched MQTT command acknowledgement")
+            elif message.topic == SENSOR_ACK_TOPIC:
+                if not self.state.receive_sensor_ack(SensorAck.model_validate(payload)):
+                    log.warning("Ignored unmatched MQTT sensor acknowledgement")
         except (UnicodeError, ValueError, ValidationError, TypeError):
             log.warning("Rejected invalid MQTT payload on %s", message.topic)
 
@@ -145,5 +155,19 @@ class MqttBridge:
                                     json.dumps(payload, separators=(",", ":")), qos=1, retain=False)
         if info.rc != mqtt.MQTT_ERR_SUCCESS:
             self.state.drop_command(command_id)
+            return None
+        return command_id
+
+    def publish_sensor_command(self, request: SensorCommandRequest) -> str | None:
+        if self.status != "connected" or self._client is None:
+            return None
+        command_id = str(uuid4())
+        payload = {"schema_version": 2, "message_type": "sensor_command", "command_id": command_id,
+                   **request.model_dump(exclude_none=True)}
+        self.state.register_sensor_command(command_id, request)
+        info = self._client.publish(SENSOR_CONTROL_TOPIC, json.dumps(payload, separators=(",", ":")),
+                                    qos=1, retain=False)
+        if info.rc != mqtt.MQTT_ERR_SUCCESS:
+            self.state.drop_sensor_command(command_id)
             return None
         return command_id

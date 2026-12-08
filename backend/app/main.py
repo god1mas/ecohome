@@ -9,6 +9,7 @@ from app.api.health import router as health_router
 from app.api.messaging import router as messaging_router
 from app.api.energy import router as energy_router
 from app.api.advisor import router as advisor_router
+from app.api.simulation import router as simulation_router
 from app.core.config import frontend_origin
 from app.core.mqtt_config import MqttConfig, ROOT, mqtt_config
 from app.mqtt.bridge import MqttBridge
@@ -61,6 +62,7 @@ def create_app(config: MqttConfig | None = None, state: RuntimeState | None = No
     api.include_router(messaging_router, prefix="/api")
     api.include_router(energy_router, prefix="/api")
     api.include_router(advisor_router, prefix="/api")
+    api.include_router(simulation_router, prefix="/api")
 
     @api.websocket("/ws/telemetry")
     async def telemetry_socket(websocket: WebSocket):

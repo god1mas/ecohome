@@ -19,7 +19,7 @@ def main():
         rows = list(reader)
     actual = {(row["username"], row["topic"], row["action"], row["access"])
               for row in rows}
-    assert len(rows) == len(actual) == 20
+    assert len(rows) == len(actual) == 24
     assert all(row["clientid"] == "" for row in rows)
     expected = set()
     for room in ROOMS:
@@ -32,6 +32,10 @@ def main():
                          ("ecohome-backend", topic, "pub", "allow")})
     expected.update({("ecohome-esp32", f"{BASE}/acks", "pub", "allow"),
                      ("ecohome-backend", f"{BASE}/acks", "sub", "allow")})
+    expected.update({("ecohome-esp32", "ecohome/v2/sensor-control", "sub", "allow"),
+                     ("ecohome-backend", "ecohome/v2/sensor-control", "pub", "allow"),
+                     ("ecohome-esp32", "ecohome/v2/sensor-acks", "pub", "allow"),
+                     ("ecohome-backend", "ecohome/v2/sensor-acks", "sub", "allow")})
     assert actual == expected, f"ACL mismatch: missing {expected-actual}, extra {actual-expected}"
 
     ca = (ROOT / "certs/emqx-ca.crt").read_text(encoding="ascii").strip()
@@ -51,7 +55,9 @@ def main():
     assert 'ECOHOME_MQTT_PASSWORD ""' in (ROOT / "firmware/secrets.example.h").read_text()
     assert re.search(r'^ECOHOME_MQTT_PASSWORD=\s*$',
                      (ROOT / "backend/.env.local.example").read_text(), re.M)
-    print("PASS 20 exact username ACL rows, public CA/header, TLS MQTT source mapping, blank credential templates")
+    assert 'SENSOR_CONTROL_TOPIC' in sketch and 'SENSOR_ACK_TOPIC' in sketch
+    assert 'SENSOR_CONTROL_TOPIC' in backend and 'SENSOR_ACK_TOPIC' in backend
+    print("PASS 24 exact username ACL rows, public CA/header, TLS MQTT source mapping, blank credential templates")
 
 
 if __name__ == "__main__":

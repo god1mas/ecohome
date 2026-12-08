@@ -10,7 +10,7 @@ from pathlib import Path
 from threading import Lock
 from typing import Callable
 
-from app.schemas.messaging import CommandAck, ROOM_DEVICES, Telemetry
+from app.schemas.messaging import CommandAck, ROOM_DEVICES, SensorAck, SensorCommandRequest, Telemetry
 
 log = logging.getLogger(__name__)
 FRESH_AFTER_SECONDS = 15
@@ -22,6 +22,8 @@ class RuntimeState:
         self._rooms: dict[str, dict] = {}
         self._acks: OrderedDict[str, dict] = OrderedDict()
         self._commands: OrderedDict[str, tuple[str, bool]] = OrderedDict()
+        self._sensor_commands: OrderedDict[str, SensorCommandRequest] = OrderedDict()
+        self._sensor_acks: OrderedDict[str, dict] = OrderedDict()
         self._snapshot_path = snapshot_path
         self._persistence_status = "disabled" if snapshot_path is None else "ok"
         self._listener: Callable[[dict], None] | None = None
@@ -149,4 +151,33 @@ class RuntimeState:
     def ack(self, command_id: str) -> dict | None:
         with self._lock:
             record = self._acks.get(command_id)
+            return record.copy() if record else None
+
+    def register_sensor_command(self, command_id: str, command: SensorCommandRequest):
+        with self._lock:
+            self._sensor_commands[command_id] = command
+            while len(self._sensor_commands) > 100:
+                old_id, _ = self._sensor_commands.popitem(last=False)
+                self._sensor_acks.pop(old_id, None)
+
+    def drop_sensor_command(self, command_id: str):
+        with self._lock:
+            self._sensor_commands.pop(command_id, None)
+
+    def receive_sensor_ack(self, ack: SensorAck) -> bool:
+        command_id = str(ack.command_id)
+        with self._lock:
+            expected = self._sensor_commands.get(command_id)
+            if expected is None or expected.operation != ack.operation or \
+                    (expected.room_id or "") != ack.room_id or (expected.sensor or "") != ack.sensor or \
+                    (expected.operation == "mode" and expected.mode != ack.mode):
+                return False
+            record = ack.model_dump(mode="json")
+            record["received_at_utc"] = datetime.now(timezone.utc).isoformat()
+            self._sensor_acks[command_id] = record
+            return True
+
+    def sensor_ack(self, command_id: str) -> dict | None:
+        with self._lock:
+            record = self._sensor_acks.get(command_id)
             return record.copy() if record else None

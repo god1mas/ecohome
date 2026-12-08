@@ -58,6 +58,15 @@ constexpr char MQTT_HOST[] = "z1f11121.ala.asia-southeast1.emqxsl.com";
 constexpr uint16_t MQTT_PORT = 8883;
 constexpr char MQTT_USERNAME[] = "ecohome-esp32";
 constexpr char MQTT_ACK_TOPIC[] = "ecohome/v1/acks";
+constexpr char SENSOR_CONTROL_TOPIC[] = "ecohome/v2/sensor-control";
+constexpr char SENSOR_ACK_TOPIC[] = "ecohome/v2/sensor-acks";
+constexpr char *SENSOR_NAMES[] = {"temperature_c", "humidity_pct", "light_lux", "motion_detected"};
+bool simulationMode = false;
+struct SensorOverride { bool enabled[4] = {}; float value[4] = {}; };
+SensorOverride sensorOverrides[ROOM_COUNT];
+String recentSensorIds[12];
+String recentSensorAcks[12];
+size_t nextSensorAck = 0;
 constexpr float LDR_RL10_KOHM = 50.0f;
 constexpr float LDR_GAMMA = 0.7f;
 constexpr float LDR_FIXED_KOHM = 10.0f;
@@ -117,7 +126,99 @@ void serviceWifi(uint32_t now) {
   }
 }
 
+int sensorIndex(const char *name) {
+  for (int i = 0; i < 4; ++i) if (strcmp(name, SENSOR_NAMES[i]) == 0) return i;
+  return -1;
+}
+
+bool validUuid(const char *id) {
+  if (strlen(id) != 36) return false;
+  for (int i = 0; i < 36; ++i) {
+    if (i == 8 || i == 13 || i == 18 || i == 23) { if (id[i] != '-') return false; }
+    else if (!isxdigit(static_cast<unsigned char>(id[i]))) return false;
+  }
+  return true;
+}
+
+void sensorAck(const char *id, const char *operation, const char *room, const char *sensor,
+               bool ok, const char *error) {
+  JsonDocument ack;
+  ack["schema_version"] = 2;
+  ack["message_type"] = "sensor_ack";
+  ack["node_id"] = NODE_ID;
+  ack["command_id"] = id;
+  ack["operation"] = operation;
+  ack["room_id"] = room;
+  ack["sensor"] = sensor;
+  ack["mode"] = simulationMode ? "simulation" : "live";
+  ack["ok"] = ok;
+  if (!ok) ack["error"] = error;
+  String output;
+  serializeJson(ack, output);
+  mqttClient.publish(SENSOR_ACK_TOPIC, output.c_str(), false);
+  recentSensorIds[nextSensorAck] = id;
+  recentSensorAcks[nextSensorAck] = output;
+  nextSensorAck = (nextSensorAck + 1) % 12;
+}
+
+void handleSensorControl(byte *payload, unsigned int length) {
+  if (length == 0 || length > 512) return;
+  JsonDocument command;
+  if (deserializeJson(command, payload, length) != DeserializationError::Ok || command.overflowed()) return;
+  if (command["schema_version"] != 2 || command["message_type"] != "sensor_command" ||
+      !command["command_id"].is<const char *>()) return;
+  const char *id = command["command_id"];
+  if (!validUuid(id)) return;
+  for (size_t i = 0; i < 12; ++i) {
+    if (recentSensorIds[i] == id) {
+      mqttClient.publish(SENSOR_ACK_TOPIC, recentSensorAcks[i].c_str(), false);
+      return;
+    }
+  }
+  const char *operation = command["operation"].is<const char *>() ? command["operation"].as<const char *>() : "";
+  const char *room = command["room_id"].is<const char *>() ? command["room_id"].as<const char *>() : "";
+  const char *sensor = command["sensor"].is<const char *>() ? command["sensor"].as<const char *>() : "";
+  if (strcmp(operation, "mode") == 0 && command["mode"].is<const char *>()) {
+    const char *requested = command["mode"];
+    if (strcmp(requested, "live") == 0 || strcmp(requested, "simulation") == 0) {
+      simulationMode = strcmp(requested, "simulation") == 0;
+      if (!simulationMode) for (size_t r = 0; r < ROOM_COUNT; ++r)
+        for (int s = 0; s < 4; ++s) sensorOverrides[r].enabled[s] = false;
+      sensorAck(id, operation, room, sensor, true, "");
+      return;
+    }
+  }
+  int roomIndex = -1;
+  for (size_t i = 0; i < ROOM_COUNT; ++i) if (strcmp(room, ROOMS[i].id) == 0) roomIndex = static_cast<int>(i);
+  const int field = sensorIndex(sensor);
+  if (roomIndex >= 0 && field >= 0 && simulationMode && strcmp(operation, "clear") == 0) {
+    sensorOverrides[roomIndex].enabled[field] = false;
+    sensorAck(id, operation, room, sensor, true, "");
+    return;
+  }
+  if (roomIndex >= 0 && field >= 0 && simulationMode && strcmp(operation, "set") == 0) {
+    bool valid = false;
+    float value = 0;
+    if (field == 3 && command["value"].is<bool>()) {
+      value = command["value"].as<bool>() ? 1.0f : 0.0f;
+      valid = true;
+    } else if (field != 3 && (command["value"].is<float>() || command["value"].is<int>())) {
+      value = command["value"].as<float>();
+      valid = isfinite(value) && ((field == 0 && value >= -40 && value <= 80) ||
+        (field == 1 && value >= 0 && value <= 100) || (field == 2 && value >= 0 && value <= 100000));
+    }
+    if (valid) {
+      sensorOverrides[roomIndex].value[field] = value;
+      sensorOverrides[roomIndex].enabled[field] = true;
+      sensorAck(id, operation, room, sensor, true, "");
+      return;
+    }
+  }
+  sensorAck(id, operation, room, sensor, false, simulationMode ? "invalid_request" : "live_mode");
+}
+
 void handleMqttMessage(char *topic, byte *payload, unsigned int length) {
+  if (strcmp(topic, SENSOR_CONTROL_TOPIC) == 0) { handleSensorControl(payload, length); return; }
   if (length == 0 || length > 384) return;
   JsonDocument command;
   if (deserializeJson(command, payload, length) != DeserializationError::Ok || command.overflowed()) return;
@@ -162,6 +263,7 @@ void serviceMqtt(uint32_t now) {
   mqttAttempted = true;
   lastMqttAttemptAt = now;
   if (mqttClient.connect(mqttClientId.c_str(), MQTT_USERNAME, ECOHOME_MQTT_PASSWORD)) {
+    if (!mqttClient.subscribe(SENSOR_CONTROL_TOPIC, 1)) Serial.println("Sensor control subscribe failed");
     for (size_t i = 0; i < DEVICE_COUNT; ++i) {
       const String topic = String("ecohome/v1/commands/") + devices[i].id;
       if (!mqttClient.subscribe(topic.c_str(), 1)) Serial.println("MQTT subscribe request failed");
@@ -194,7 +296,7 @@ void readAndEmitRoom(size_t roomIndex) {
   const int motion = digitalRead(room.pirPin);
 
   JsonDocument doc;
-  doc["schema_version"] = 1;
+  doc["schema_version"] = 2;
   doc["message_type"] = "telemetry";
   doc["node_id"] = NODE_ID;
   doc["room_id"] = room.id;
@@ -202,25 +304,38 @@ void readAndEmitRoom(size_t roomIndex) {
   doc["sequence"] = sequenceNumber;
   doc["uptime_ms"] = millis();
   doc["wifi_connected"] = (WiFi.status() == WL_CONNECTED);
+  doc["sensor_mode"] = simulationMode ? "simulation" : "live";
+  JsonObject rawSensors = doc["raw_sensors"].to<JsonObject>();
+  JsonObject sources = doc["sensor_sources"].to<JsonObject>();
   if (climateValid && isfinite(climate.temperature) && climate.temperature >= -40.0f && climate.temperature <= 80.0f) {
-    doc["temperature_c"] = climate.temperature;
+    rawSensors["temperature_c"] = climate.temperature;
   } else {
-    doc["temperature_c"] = nullptr;
+    rawSensors["temperature_c"] = nullptr;
   }
   if (climateValid && isfinite(climate.humidity) && climate.humidity >= 0.0f && climate.humidity <= 100.0f) {
-    doc["humidity_pct"] = climate.humidity;
+    rawSensors["humidity_pct"] = climate.humidity;
   } else {
-    doc["humidity_pct"] = nullptr;
+    rawSensors["humidity_pct"] = nullptr;
   }
   if (isfinite(lux)) {
-    doc["light_lux"] = lux;
+    rawSensors["light_lux"] = lux;
   } else {
-    doc["light_lux"] = nullptr;
+    rawSensors["light_lux"] = nullptr;
   }
   if (motion == LOW || motion == HIGH) {
-    doc["motion_detected"] = (motion == HIGH);
+    rawSensors["motion_detected"] = (motion == HIGH);
   } else {
-    doc["motion_detected"] = nullptr;
+    rawSensors["motion_detected"] = nullptr;
+  }
+  for (int s = 0; s < 4; ++s) {
+    const bool overridden = simulationMode && sensorOverrides[roomIndex].enabled[s];
+    sources[SENSOR_NAMES[s]] = overridden ? "override" : "raw";
+    if (overridden) {
+      if (s == 3) doc[SENSOR_NAMES[s]] = sensorOverrides[roomIndex].value[s] > 0.5f;
+      else doc[SENSOR_NAMES[s]] = sensorOverrides[roomIndex].value[s];
+    } else {
+      doc[SENSOR_NAMES[s]] = rawSensors[SENSOR_NAMES[s]];
+    }
   }
 
   JsonArray roomDevices = doc["devices"].to<JsonArray>();

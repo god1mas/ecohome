@@ -112,8 +112,8 @@ def validate_firmware() -> None:
                 'WiFi.begin("Wokwi-GUEST", "", 6)', "analogReadResolution(12)",
                 "analogSetAttenuation(ADC_11db)", "TELEMETRY_INTERVAL_MS = 5000",
                 "WIFI_TIMEOUT_MS = 10000", "WIFI_RETRY_MS = 15000",
-                'doc["temperature_c"] = nullptr', 'doc["humidity_pct"] = nullptr',
-                'doc["light_lux"] = nullptr', 'doc["motion_detected"] = nullptr',
+                'rawSensors["temperature_c"] = nullptr', 'rawSensors["humidity_pct"] = nullptr',
+                'rawSensors["light_lux"] = nullptr', 'rawSensors["motion_detected"] = nullptr',
                 "serializeJson(doc, Serial)", "setDevice(i, false)"]
     assert all(token in source for token in required), "Firmware lacks a required static marker"
     assert "PubSubClient" in source and "WiFiClientSecure" in source
@@ -121,6 +121,8 @@ def validate_firmware() -> None:
     assert 'mqttClient.setServer(MQTT_HOST, MQTT_PORT)' in source
     assert 'ECOHOME_MQTT_PASSWORD' in source
     assert 'ecohome/v1/commands/' in source and 'ecohome/v1/telemetry/' in source
+    assert 'handleSensorControl' in source and 'sensorOverrides' in source
+    assert 'doc["sensor_mode"]' in source and 'raw_sensors' in source and 'sensor_sources' in source
     libraries = (FIRMWARE / "libraries.txt").read_text(encoding="utf-8").splitlines()
     assert libraries == ["DHT sensor library for ESPx@1.19", "ArduinoJson@7.4.3", "PubSubClient@2.8"]
     print("PASS firmware room/device GPIO map, power values, libraries, JSON null handling and WiFi/telemetry source markers")

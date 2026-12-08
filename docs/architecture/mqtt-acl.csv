@@ -19,3 +19,7 @@ clientid,username,topic,action,access
 ,ecohome-backend,ecohome/v1/commands/kitchen-lamp,pub,allow
 ,ecohome-backend,ecohome/v1/commands/kitchen-fan,pub,allow
 ,ecohome-backend,ecohome/v1/acks,sub,allow
+,ecohome-esp32,ecohome/v2/sensor-control,sub,allow
+,ecohome-esp32,ecohome/v2/sensor-acks,pub,allow
+,ecohome-backend,ecohome/v2/sensor-control,pub,allow
+,ecohome-backend,ecohome/v2/sensor-acks,sub,allow

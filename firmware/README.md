@@ -1,4 +1,14 @@
-# EcoHome Wokwi firmware — Phase 03
+# EcoHome Wokwi firmware — v2 sensor controls
+
+## V2 private Wokwi update and manual verification
+
+Keep the existing DevKit V1 `diagram.json`, GPIO mapping, pinned `libraries.txt`, public `emqx_ca.h`, and private unshared `secrets.h`. In the **private** browser Wokwi project, replace only the `sketch.ino` tab with the current local `firmware/sketch.ino`; do not copy a local password into a shared project. Restart simulation, confirm compilation, and check Serial Monitor for `MQTT connected` followed by three `schema_version:2` room JSON objects every five seconds. Each must include `sensor_mode`, `raw_sensors`, and `sensor_sources`. At boot mode is `live`, all four sources per room are `raw`, and top-level readings equal raw readings. The circuit and pins are unchanged.
+
+Before testing overrides, add the four new exact `ecohome/v2/` topic/action rows from [mqtt-acl.csv](../docs/architecture/mqtt-acl.csv) to EMQX Client Authorization. Keep the existing whitelist or All Users deny fallback and TLS settings. Restart the local backend so it subscribes to `ecohome/v2/sensor-acks`; `/api/status` should show **5/5** confirmed subscriptions. `GET /api/simulation/state` shows `mode:live, confirmed:true` only after all three fresh v2 samples arrive. Old firmware still supports v1 features but cannot confirm simulation mode.
+
+Send `POST /api/simulation/commands` with `{"operation":"mode","mode":"simulation"}`. Poll `GET /api/simulation/commands/{command_id}` for a matching `sensor_ack` with `ok:true`, then wait for confirmed simulation mode; HTTP 202 alone is not confirmation. Set one override with `{"operation":"set","room_id":"living-room","sensor":"temperature_c","value":30}`. Verify ack and fresh telemetry where `raw_sensors.temperature_c` still reflects DHT22, top-level `temperature_c` is 30, and `sensor_sources.temperature_c` is `override`. Test humidity 0–100, lux 0–100000, and boolean motion independently in all rooms. Clear with `{"operation":"clear","room_id":"living-room","sensor":"temperature_c"}` and verify the actual raw reading returns. `{"operation":"mode","mode":"live"}` clears all overrides. Test invalid ranges and duplicate command IDs in the private simulator before claiming runtime PASS.
+
+Firmware boots in Live Mode, drops overrides on restart, and continues raw sensor reads if WiFi/MQTT fails. Effective values and acknowledgments must come from ESP32, never from a frontend mock. See [MQTT contract](../docs/architecture/mqtt.md). Browser compilation, firmware upload, and broker ACL application require manual evidence.
 
 This browser-only Wokwi project simulates three rooms, nine sensor components, and six virtual appliances. The LEDs show appliance state; their rated wattages are metadata rather than measured power. Firmware prints one JSON telemetry object per room every five seconds and publishes the same samples to EMQX over TLS when configured. It accepts exact device command topics and publishes acknowledgements.
 
@@ -55,7 +65,7 @@ Three compact JSON lines arrive about every five seconds, ordered `living-room`,
 
 The MQTT host, topics, command JSON and broker permission table are in [mqtt.md](../docs/architecture/mqtt.md). Local serial commands are still useful without broker connectivity. To test a remote command, use the backend `POST /api/commands`, then check `GET /api/commands/{command_id}` and the matching LED. The ESP32 publishes MQTT telemetry at QoS 0 and subscribes to commands at QoS 1; it does not retain messages.
 
-With the backend running, `GET http://localhost:8000/api/status` should report `mqtt.connection: connected`, four confirmed backend subscriptions, zero failed subscriptions, and `fresh_rooms: 3`. `GET /api/rooms` should show three fresh samples whose sequences and receipt times advance every five seconds. If EMQX shows only one active session and `fresh_rooms: 0`, compare its client ID with both the backend status and the ESP32 Serial Monitor, check the private Wokwi simulation is still running, and inspect EMQX authorization-denial statistics. The broker-connected backend alone does not mean the ESP32 is online.
+With the backend running, `GET http://localhost:8000/api/status` should report `mqtt.connection: connected`, five confirmed backend subscriptions, zero failed subscriptions, and `fresh_rooms: 3`. `GET /api/rooms` should show three fresh samples whose sequences and receipt times advance every five seconds. If EMQX shows only one active session and `fresh_rooms: 0`, compare its client ID with both the backend status and the ESP32 Serial Monitor, check the private Wokwi simulation is still running, and inspect EMQX authorization-denial statistics. The broker-connected backend alone does not mean the ESP32 is online.
 
 ## Manual verification checklist
 

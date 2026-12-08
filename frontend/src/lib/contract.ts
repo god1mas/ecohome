@@ -19,8 +19,11 @@ export type DeviceId = keyof typeof DEVICES
 
 export type MqttConnection = 'unconfigured' | 'connecting' | 'connected' | 'disconnected'
 export type DeviceState = { device_id: DeviceId; rated_power_w: number; is_on: boolean }
+export type SensorName = 'temperature_c' | 'humidity_pct' | 'light_lux' | 'motion_detected'
+export type SensorReadings = Pick<Telemetry, SensorName>
+export type SensorSources = Record<SensorName, 'raw' | 'override'>
 export type Telemetry = {
-  schema_version: 1
+  schema_version: 1 | 2
   message_type: 'telemetry'
   node_id: 'ecohome-esp32-01'
   room_id: RoomId
@@ -32,6 +35,9 @@ export type Telemetry = {
   light_lux: number | null
   motion_detected: boolean | null
   devices: [DeviceState, DeviceState]
+  sensor_mode?: 'live' | 'simulation' | null
+  raw_sensors?: SensorReadings | null
+  sensor_sources?: SensorSources | null
   received_at_utc: string
 }
 export type Health = { status: 'ok'; service: 'ecohome-api'; version: string; mqtt: MqttConnection }
@@ -69,7 +75,7 @@ const isFiniteInRange = (value: unknown, min: number, max: number) =>
   value === null || (typeof value === 'number' && Number.isFinite(value) && value >= min && value <= max)
 
 export function isTelemetry(value: unknown): value is Telemetry {
-  if (!isObject(value) || value.schema_version !== 1 || value.message_type !== 'telemetry' ||
+  if (!isObject(value) || (value.schema_version !== 1 && value.schema_version !== 2) || value.message_type !== 'telemetry' ||
       value.node_id !== 'ecohome-esp32-01' || !isRoomId(value.room_id) ||
       !Number.isInteger(value.sequence) || !(Number(value.sequence) > 0) ||
       !Number.isInteger(value.uptime_ms) || !(Number(value.uptime_ms) >= 0) ||
@@ -81,6 +87,20 @@ export function isTelemetry(value: unknown): value is Telemetry {
       !(value.motion_detected === null || typeof value.motion_detected === 'boolean') ||
       !Array.isArray(value.devices) || value.devices.length !== 2) return false
   const expected = Object.entries(DEVICES).filter(([, device]) => device.roomId === value.room_id)
+  if (value.schema_version === 2) {
+    if (!['live', 'simulation'].includes(String(value.sensor_mode)) ||
+        !isObject(value.raw_sensors) || !isObject(value.sensor_sources) ||
+        !isFiniteInRange(value.raw_sensors.temperature_c, -40, 80) ||
+        !isFiniteInRange(value.raw_sensors.humidity_pct, 0, 100) ||
+        !isFiniteInRange(value.raw_sensors.light_lux, 0, Number.MAX_VALUE) ||
+        !(value.raw_sensors.motion_detected === null || typeof value.raw_sensors.motion_detected === 'boolean')) return false
+    for (const key of ['temperature_c', 'humidity_pct', 'light_lux', 'motion_detected'] as const) {
+      const source = value.sensor_sources[key]
+      if (source !== 'raw' && source !== 'override') return false
+      if (source === 'override' && value.sensor_mode !== 'simulation') return false
+      if (source === 'raw' && value[key] !== value.raw_sensors[key]) return false
+    }
+  }
   return value.devices.every((device: unknown, index: number) => isObject(device) &&
     device.device_id === expected[index][0] && device.rated_power_w === expected[index][1].watts &&
     typeof device.is_on === 'boolean')

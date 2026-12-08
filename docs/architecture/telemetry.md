@@ -1,4 +1,6 @@
-# EcoHome telemetry contract (schema version 1)
+# EcoHome telemetry contract (schema versions 1 and 2)
+
+V2 firmware emits `schema_version:2` and preserves all v1 room, device, power, sequence, uptime, WiFi, and effective sensor fields. It adds `sensor_mode` (`live` or `simulation`), `raw_sensors` (the four actual ESP32 readings, with invalid values as JSON `null`), and `sensor_sources` (each field is `raw` or `override`). The four top-level sensor values are the **effective** readings used by automation, AI and the UI. In Live Mode all sources must be `raw` and effective values must equal raw values. In Simulation Mode each field remains raw until the ESP32 accepts an override. Clearing a field or returning to Live Mode restores its actual Wokwi sensor reading. The backend rejects inconsistent metadata. No timestamp is invented on the ESP32; backend receipt time remains authoritative. The two JSON examples below document the compatible v1 format; v2 adds only the three named metadata fields.
 
 The ESP32 emits **three newline-delimited JSON objects every five seconds**, one per room, in the order living room, bedroom, kitchen. In Phase 03 the same objects are also published over MQTT when connected. The firmware emits **no telemetry timestamp**. The backend adds `received_at_utc` when it accepts each MQTT sample.
 
