@@ -9,15 +9,17 @@ import { useAdvisor } from './hooks/useAdvisor'
 import { useSimulation } from './hooks/useSimulation'
 import { SimulationPanel } from './SimulationPanel'
 import { SchedulesPanel } from './SchedulesPanel'
+import { RoomExperience } from './RoomExperience'
 import { AdvisorPage } from './AdvisorPage'
 import { AutomationSettings, DeviceMode, EnergyPage } from './EnergyViews'
 import { DEVICES, ROOM_IDS, ROOMS, sampleAgeSeconds } from './lib/contract'
 import type { DeviceId, RoomId, Telemetry } from './lib/contract'
 
-type Page = 'dashboard' | 'devices' | 'energy' | 'advisor' | 'settings'
+type Page = 'dashboard' | 'rooms' | 'devices' | 'energy' | 'advisor' | 'settings'
 type Data = ReturnType<typeof useEcoHome>
 const navigation = [
   { id: 'dashboard', label: 'Dashboard', icon: House },
+  { id: 'rooms', label: 'Simulasi Rumah', icon: House },
   { id: 'devices', label: 'Perangkat', icon: PlugZap },
   { id: 'energy', label: 'Energi', icon: BarChart3 },
   { id: 'advisor', label: 'AI Advisor', icon: Sparkles },
@@ -50,7 +52,7 @@ function Navigation({ page, setPage }: { page: Page; setPage: (page: Page) => vo
           className={'flex w-full items-center gap-3 rounded-xl px-3 py-3 text-left text-sm font-medium focus-visible:outline-2 focus-visible:outline-green-700 ' + (page === id ? 'bg-green-50 text-green-800' : 'text-slate-600 hover:bg-slate-50')}><Icon size={19} />{label}</button>)}</nav>
       <p className="mt-auto rounded-2xl border border-green-100 bg-green-50 p-4 text-xs leading-relaxed text-green-900">Pantau rumah dan kendalikan perangkat dari satu tempat.</p>
     </aside>
-    <nav aria-label="Navigasi seluler" className="mobile-nav fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t border-slate-200 bg-white/95 px-1 pt-2 backdrop-blur lg:hidden">{navigation.map(({ id, label, icon: Icon }) =>
+    <nav aria-label="Navigasi seluler" className="mobile-nav fixed inset-x-0 bottom-0 z-30 grid grid-cols-6 border-t border-slate-200 bg-white/95 px-1 pt-2 backdrop-blur lg:hidden">{navigation.map(({ id, label, icon: Icon }) =>
       <button key={id} type="button" onClick={() => setPage(id)} aria-current={page === id ? 'page' : undefined}
         className={'flex min-w-0 flex-col items-center gap-1 rounded-lg px-1 py-1.5 text-[10px] font-medium focus-visible:outline-2 focus-visible:outline-green-700 ' + (page === id ? 'text-green-800' : 'text-slate-500')}><Icon size={20} /><span className="truncate">{label}</span></button>)}</nav>
   </>
@@ -198,6 +200,7 @@ export default function App() {
       </header>
       <main className="mx-auto max-w-7xl px-4 pb-28 pt-7 sm:px-6 lg:px-8 lg:pb-10">
         {page === 'dashboard' && <Dashboard data={data} openDevices={() => setPage('devices')} />}
+        {page === 'rooms' && <RoomExperience home={data} simulation={simulation} advisor={advisor} />}
         {page === 'devices' && <Devices data={data} energy={energy} />}
         {page === 'energy' && <EnergyPage energy={energy} mqttConnected={data.mqttConnected} />}
         {page === 'advisor' && <AdvisorPage advisor={advisor} home={data} />}

@@ -13,9 +13,9 @@ const sensorLimits: Record<Exclude<SensorName, 'motion_detected'>, [number, numb
 }
 const sensorNames: Record<SensorName, string> = { temperature_c: 'suhu', humidity_pct: 'kelembapan', light_lux: 'cahaya', motion_detected: 'gerakan' }
 const spots: Record<RoomId, Record<string, { x: number; y: number }>> = {
-  'living-room': { lamp: { x: 69, y: 28 }, cooling: { x: 86, y: 25 }, temperature_c: { x: 33, y: 37 }, humidity_pct: { x: 38, y: 37 }, light_lux: { x: 18, y: 29 }, motion_detected: { x: 44, y: 37 } },
-  bedroom: { lamp: { x: 70, y: 40 }, cooling: { x: 85, y: 24 }, temperature_c: { x: 34, y: 39 }, humidity_pct: { x: 39, y: 39 }, light_lux: { x: 17, y: 30 }, motion_detected: { x: 44, y: 39 }, clock: { x: 68, y: 61 } },
-  kitchen: { lamp: { x: 52, y: 26 }, cooling: { x: 82, y: 50 }, temperature_c: { x: 32, y: 36 }, humidity_pct: { x: 37, y: 36 }, light_lux: { x: 16, y: 29 }, motion_detected: { x: 42, y: 36 } },
+  'living-room': { lamp: { x: 51, y: 38 }, cooling: { x: 85, y: 66 }, temperature_c: { x: 33, y: 37 }, humidity_pct: { x: 38, y: 37 }, light_lux: { x: 18, y: 29 }, motion_detected: { x: 44, y: 37 } },
+  bedroom: { lamp: { x: 51, y: 38 }, cooling: { x: 83, y: 70 }, temperature_c: { x: 34, y: 39 }, humidity_pct: { x: 39, y: 39 }, light_lux: { x: 17, y: 30 }, motion_detected: { x: 44, y: 39 }, clock: { x: 80, y: 60 } },
+  kitchen: { lamp: { x: 51, y: 38 }, cooling: { x: 82, y: 36 }, temperature_c: { x: 32, y: 36 }, humidity_pct: { x: 37, y: 36 }, light_lux: { x: 16, y: 29 }, motion_detected: { x: 42, y: 36 } },
 }
 
 function Scene({ room, lamp, cooling, hour }: { room: RoomId; lamp: boolean; cooling: boolean; hour: number }) {
@@ -42,6 +42,7 @@ function Scene({ room, lamp, cooling, hour }: { room: RoomId; lamp: boolean; coo
       <ellipse cx="454" cy="445" rx="110" ry="20" fill="#74553d" opacity=".3"/><path d="M357 410H555L575 439H337Z" fill="#b68c64" stroke="#755943" strokeWidth="5"/><path d="M369 440V468M543 440V468" stroke="#664c36" strokeWidth="8"/>
       <rect x="732" y="361" width="65" height="11" rx="5" fill="#d5ad80"/><path d="M745 372V431M784 372V431" stroke="#82634d" strokeWidth="7"/>
       <path d="M761 348h25" stroke="#3b4048" strokeWidth="8" strokeLinecap="round"/>
+      <rect x="761" y="347" width="27" height="9" rx="3" fill="#303b40"/>
     </>}
     {room === 'bedroom' && <>
       <path d="M251 322Q251 286 291 286H630Q670 286 670 322V438H251Z" fill="#896a76" stroke="#604e62" strokeWidth="7"/>
@@ -50,6 +51,7 @@ function Scene({ room, lamp, cooling, hour }: { room: RoomId; lamp: boolean; coo
       <path d="M230 439H695V461H230Z" fill="#705c61"/>
       <rect x="679" y="325" width="85" height="83" rx="7" fill="#a98769" stroke="#725b49" strokeWidth="5"/><circle cx="723" cy="366" r="4" fill="#ead5ae"/>
       <rect x="688" y="310" width="58" height="24" rx="5" fill="#293b3c"/><text x="717" y="327" textAnchor="middle" fill="#b4efbb" fontSize="17" fontFamily="monospace">06:00</text>
+      <rect x="733" y="370" width="17" height="31" rx="5" fill="#354952"/><circle cx="741" cy="378" r="2" fill="#91b9a9"/>
       <path d="M683 268H744L757 307H670Z" fill="#d9c09c"/><path d="M714 270V238" stroke="#726858" strokeWidth="5"/>
     </>}
     {room === 'kitchen' && <>
@@ -63,6 +65,7 @@ function Scene({ room, lamp, cooling, hour }: { room: RoomId; lamp: boolean; coo
       <path d="M764 320V416" stroke="#56666a" strokeWidth="11"/><circle cx="764" cy="299" r="55" fill="#d7e3db" stroke="#6e8885" strokeWidth="8"/>
       <g className={cooling ? 'fan-blades' : ''} style={{ transformOrigin: '764px 299px' }} fill="#77a89b"><path d="M764 295q-26-62 2-59 26 3 4 61Z"/><path d="M767 299q61-30 57-2-4 25-58 5Z"/><path d="M764 302q-34 56-50 32-12-24 47-36Z"/></g><circle cx="764" cy="299" r="10" fill="#3f6f65"/>
       <path d="M725 418H806" stroke="#657b77" strokeWidth="10" strokeLinecap="round"/>
+      <rect x="724" y="179" width="31" height="32" rx="5" fill="#f4f2e9" stroke="#8e9d90" strokeWidth="3"/><circle cx="739" cy="195" r="7" fill={cooling ? '#15803d' : '#94a3a0'}/>
     </>}
     <rect x="280" y="180" width="147" height="54" rx="9" fill="#f7f4e9" stroke="#a9b7aa" strokeWidth="4"/>
     <text x="354" y="213" textAnchor="middle" fill="#5d7167" fontSize="16" fontFamily="sans-serif">EcoHome</text>
@@ -92,6 +95,7 @@ export function RoomExperience({ home, simulation, advisor }: { home: Home; simu
   const open = (next: Target) => { setTarget(next); setInput('') }
   return <div className="space-y-5">
     <div className="flex flex-wrap items-end justify-between gap-3"><div><p className="text-xs font-semibold uppercase tracking-[0.16em] text-green-700">Rumah interaktif</p><h2 className="mt-1 text-2xl font-semibold">Simulasi Rumah</h2><p className="mt-1 text-sm text-slate-600">Sentuh objek dalam ruangan. Perangkat mengikuti ack dan telemetri ESP32.</p></div><span className="rounded-full border border-slate-200 bg-white px-3 py-1.5 text-xs">{simulation.state?.mode === 'simulation' ? 'Mode Simulasi' : simulation.state?.mode === 'live' ? 'Mode Langsung' : 'Mode belum terkonfirmasi'} · {simulation.clock?.source === 'virtual' ? 'Jam virtual' : 'Jam Jakarta'}</span></div>
+    <div className="flex flex-wrap items-center gap-2 rounded-xl border border-slate-200 bg-white p-3 text-xs"><span>Mode ESP32:</span><button type="button" disabled={!home.mqttConnected || !fresh || simulation.pending || simulation.state?.mode === 'live'} onClick={() => void simulation.sensor({ operation: 'mode', mode: 'live' })} className="rounded-lg border px-2 py-1 disabled:opacity-50">Langsung</button><button type="button" disabled={!home.mqttConnected || !fresh || simulation.pending || simulation.state?.mode === 'simulation'} onClick={() => void simulation.sensor({ operation: 'mode', mode: 'simulation' })} className="rounded-lg border px-2 py-1 disabled:opacity-50">Simulasi</button><span className="text-slate-500">Sensor asli dipulihkan saat kembali ke Mode Langsung.</span></div>
     <div className="flex items-center justify-between gap-2"><button type="button" onClick={() => { setRoom(ROOM_IDS[(roomIndex+2)%3]); setTarget(null) }} className="rounded-xl border border-slate-300 bg-white p-2" aria-label="Ruang sebelumnya"><ArrowLeft size={20}/></button><div className="flex flex-wrap justify-center gap-2">{ROOM_IDS.map((id) => <button key={id} type="button" onClick={() => { setRoom(id); setTarget(null) }} aria-current={room === id ? 'page' : undefined} className={'rounded-full px-3 py-1.5 text-sm ' + (room === id ? 'bg-green-700 text-white' : 'border border-slate-200 bg-white')}>{ROOMS[id].name}</button>)}</div><button type="button" onClick={() => { setRoom(ROOM_IDS[(roomIndex+1)%3]); setTarget(null) }} className="rounded-xl border border-slate-300 bg-white p-2" aria-label="Ruang berikutnya"><ArrowRight size={20}/></button></div>
     <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm"><div className="flex flex-wrap justify-between gap-2 border-b border-slate-100 px-4 py-3 text-sm"><strong>{ROOMS[room].name}</strong><span className={fresh ? 'text-green-700' : 'text-amber-700'}>{fresh ? 'Telemetri ESP32 segar' : 'Data stale atau ESP32 offline · kontrol ditangguhkan'}</span></div>
       <div className="relative" style={{ background: '#ede7d5' }}><Scene room={room} lamp={lamp} cooling={cooling} hour={hour%24}/>
