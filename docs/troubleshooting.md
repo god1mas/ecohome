@@ -1,5 +1,18 @@
 # EcoHome local troubleshooting
 
+## V2 checks
+
+| Symptom | Check and response |
+| --- | --- |
+| MQTT connected but `4/5` subscriptions; `ecohome/v2/sensor-acks` failed | The broker has authenticated the backend but denied its new exact subscription. Add the four v2 username/action/topic allow rows from `docs/architecture/mqtt-acl.csv` in EMQX Client Authorization; retain whitelist mode or the All Users deny fallback. Restart backend and run the authenticated ACL matrix. Do not broaden to `#` or disable TLS. |
+| Mode `unknown` despite broker connected | `/api/simulation/state` needs fresh schema-v2 telemetry for all three rooms with the same `sensor_mode`. Update `sketch.ino` only in the private Wokwi project, confirm compilation, MQTT connected, and new v2 JSON per room. V1 telemetry cannot confirm v2 mode. |
+| Sensor override returns 409/503 | Check three fresh v2 rooms, `5/5` subscriptions, Mode Simulasi for set/clear, valid range, and a matching positive `sensor_ack`. HTTP 202 alone is not success. |
+| Schedule did not trigger or fired only partially | Check enabled schedule, Live scheduling opt-in if applicable, virtual Play, MQTT/fresh rooms, manual holds, per-device ack, and activity log. Seek, pause, restart, and disconnect reset the crossing baseline; missed events are intentionally not replayed. Release a held device explicitly before retrying. |
+| AI suggestion is blocked after a manual command | Manual priority protects the device from schedule/sensor actions. The user may explicitly release the priority in Pengaturan; then reassess fresh telemetry and model output. AI remains user initiated. |
+| Live and Simulasi energy differ | This is expected. Live uses actual elapsed seconds; Simulasi uses known virtual seconds and a separate CSV. Pause, jumps, offline gaps, transitions, and restart gaps are excluded. The tariff is only an academic simulation setting. |
+| Room animation or scene appears OFF/stale | Confirm fresh ESP32 telemetry and a matching device ack. The SVG intentionally does not optimistically show ON. At narrow widths, sensor buttons appear below the illustration to avoid overlapping hotspots. |
+
+
 Start from `C:\Project\ecohome` with the existing virtual environment and frontend dependencies. The one-command launcher is `powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\start.ps1`; the matching stop command uses `scripts\stop.ps1`. Neither changes global PowerShell policy. Both services bind to `localhost` only.
 
 | Symptom | Check and response |

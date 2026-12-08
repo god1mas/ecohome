@@ -2,7 +2,7 @@
 
 An academic AI-powered Smart Home and Energy Management System combining Wokwi ESP32 simulation, bidirectional MQTT, a local web app, and classical machine learning for energy waste detection and decision support across **three rooms and six virtual electronic devices**.
 
-**Current scope: Phase 07 academic MVP.** The Indonesian React interface monitors three rooms, controls six Wokwi devices through acknowledged commands, shows estimated energy and opt-in rule automation, and offers advisory Decision Tree recommendations based on fresh telemetry. The model is trained locally on explicitly synthetic scenarios; its held-out metrics do not establish real-world accuracy. See the [final verification](docs/verification/phase-07.md), [project summary](docs/project-summary.md), [demo guide](docs/demo-guide.md), and [troubleshooting](docs/troubleshooting.md). This prototype is not production-ready.
+**Current development: EcoHome v2 on `develop/v2.0`; v1.0 remains the stable baseline.** The Indonesian React interface monitors three rooms, controls six Wokwi devices through acknowledged commands, shows estimated energy and opt-in rule automation, and offers advisory Decision Tree recommendations based on fresh telemetry. V2 adds ESP32 sensor overrides, a backend virtual clock, daily schedules, illustrated room controls, separate virtual energy history, and an IoT monitor. These features require the private Wokwi firmware update and four exact EMQX ACL permissions before live use. The model was trained on synthetic scenarios; its metrics do not establish real-world accuracy. See [v2 QA](docs/verification/v2-phase-2.09.md), [v1 verification](docs/verification/phase-07.md), [demo guide](docs/demo-guide.md), and [troubleshooting](docs/troubleshooting.md). This prototype is not production-ready.
 
 ## Stack and architecture
 
@@ -29,6 +29,29 @@ flowchart LR
 Phase 03 implements the Wokwi–MQTT–FastAPI path; Phase 04 connects React to HTTP and WebSocket. Phase 05 adds conservative estimated energy accounting, bounded CSV/JSON history, configurable simulation tariff, and disabled-by-default automation. Phase 06 adds reproducible synthetic training and fresh-only local AI advice. The browser keeps at most 90 recent telemetry samples for sensor charts. The energy chart uses only persisted real hourly aggregates. AI recommendations are advisory and require user action.
 
 `data/runtime/` contains ignored latest telemetry, bounded energy/usage CSV, small JSON settings/activity files, and bounded recommendation decisions. `data/synthetic/` holds generated synthetic CSV; `ml/training/` contains reproducible scripts; `ml/models/` holds the ignored local model, metadata and tree exports. Generated data and artifacts are recreated locally and never committed.
+
+## EcoHome v2 development
+
+The v2 path is still Wokwi ESP32 ↔ EMQX TLS MQTT ↔ local FastAPI ↔ React. **Live Mode and Simulation Mode both require a running Wokwi ESP32**; simulation is not a frontend-only substitute. Firmware v2 reports raw and effective values plus the source of each sensor field, and accepts UUID-correlated sensor override commands. It boots in Live Mode; returning to Live clears overrides. Device state always comes from validated ESP32 telemetry or a matching positive acknowledgment. See the [telemetry](docs/architecture/telemetry.md) and [MQTT/ACL](docs/architecture/mqtt.md) contracts.
+
+The backend clock uses actual Jakarta time in Live Mode and a restart-safe virtual clock in Simulation Mode (1×, 10×, 60×, 120×; play, pause, seek, reset). Five default recurring schedules may be edited in Pengaturan; Live scheduling starts disabled. Manual commands take precedence over schedules, which take precedence over sensor automation. A held device can be released explicitly. Missed schedule times after a jump, outage, or restart are not replayed. See [schedules](docs/architecture/schedules.md).
+
+The **Simulasi Rumah** page contains original responsive SVG scenes for Ruang Tamu, Kamar Tidur, and Dapur. Wall switches, remote controls, sensor objects, a window, and the bedroom clock open actual backend controls. The Perangkat page remains an alternative. Lamp lighting, AC airflow, and fan motion use confirmed states; reduced-motion preferences suppress animation. The **Energi** page separates actual-time Live estimates from accelerated virtual-time estimates and never inserts simulation records into the v1 ledger. See [virtual energy](docs/architecture/virtual-energy.md). Contextual AI suggestions still need user action and disclose synthetic-model limits.
+
+The **Pengaturan** monitor shows API, broker, confirmed subscriptions, room freshness, sequence, raw/override source, command IDs, acknowledgments, and activity. Demo presets are gated on three fresh v2 rooms and wait for real ESP32 acknowledgments. The offline scenario instructs a manual Wokwi Pause; it never fabricates a disconnection.
+
+After updating the **private** Wokwi project's `sketch.ino` from `firmware/sketch.ino` and applying the four exact v2 rows of `docs/architecture/mqtt-acl.csv` in EMQX, check:
+
+```powershell
+Invoke-RestMethod http://localhost:8000/api/status
+Invoke-RestMethod http://localhost:8000/api/simulation/state
+Invoke-RestMethod http://localhost:8000/api/clock
+Invoke-RestMethod http://localhost:8000/api/schedules
+Invoke-RestMethod http://localhost:8000/api/energy/virtual
+Invoke-RestMethod http://localhost:8000/api/monitor
+```
+
+The required live-ready state is **5/5 confirmed backend subscriptions**, **3/3 fresh v2 rooms**, and a consistent confirmed ESP32 mode. HTTP 202 for overrides or devices is only publication; poll the matching ack endpoint and inspect subsequent telemetry. The current local broker inspection found 4/5 subscriptions and four denied v2 ACL operations; v2 live integration is pending. Existing v1 routes remain available. See [firmware/README.md](firmware/README.md) for exact browser steps. Do not put `secrets.h` in a shared Wokwi project or Git.
 
 ## Layout
 
@@ -199,7 +222,7 @@ No database, app authentication, Docker, cloud deployment, or local LLM is confi
 
 ## Eight-phase roadmap
 
-The 120-minute MVP target is a planning timebox, not a completion claim. Reassess if setup/integration troubleshooting takes longer. Later phases require explicit authorization.
+The original 120-minute v1 MVP target was a planning timebox, not a completion claim. This historical roadmap is retained for the stable v1 baseline. EcoHome v2 phases 2.02–2.10 were requested separately and are documented above.
 
 | Phase | Focus and exit goal | Minutes |
 | --- | --- | ---: |
@@ -212,7 +235,7 @@ The 120-minute MVP target is a planning timebox, not a completion claim. Reasses
 | 07 | Final integration, launcher, regression, academic docs and demo | 10 |
 | 08 | Reserved follow-up beyond the requested academic MVP; not implemented | 10 |
 
-Firmware and private Wokwi steps: [firmware/README.md](firmware/README.md). Contracts: [telemetry](docs/architecture/telemetry.md), [MQTT](docs/architecture/mqtt.md), [energy](docs/architecture/energy.md), and [machine learning](docs/architecture/machine-learning.md). Static checks: `python scripts/verify-firmware.py` and `python scripts/verify-mqtt.py`; authenticated ACL checks: `.\backend\.venv\Scripts\python.exe scripts/probe-mqtt-acl-matrix.py`. Verification: [docs/verification/phase-07.md](docs/verification/phase-07.md). Stop after Phase 07. [AGENTS.md](AGENTS.md) contains persistent requirements.
+Firmware and private Wokwi steps: [firmware/README.md](firmware/README.md). Contracts: [telemetry](docs/architecture/telemetry.md), [MQTT](docs/architecture/mqtt.md), [energy](docs/architecture/energy.md), [virtual energy](docs/architecture/virtual-energy.md), [schedules](docs/architecture/schedules.md), and [machine learning](docs/architecture/machine-learning.md). Static checks: `python scripts/verify-firmware.py` and `python scripts/verify-mqtt.py`; authenticated ACL checks: `.\backend\.venv\Scripts\python.exe scripts/probe-mqtt-acl-matrix.py`. V1 verification: [phase-07.md](docs/verification/phase-07.md); v2 verification: [v2-phase-2.09.md](docs/verification/v2-phase-2.09.md). [AGENTS.md](AGENTS.md) contains persistent requirements.
 
 ## References
 

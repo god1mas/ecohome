@@ -19,12 +19,12 @@ import type { DeviceId, RoomId, Telemetry } from './lib/contract'
 type Page = 'dashboard' | 'rooms' | 'devices' | 'energy' | 'advisor' | 'settings'
 type Data = ReturnType<typeof useEcoHome>
 const navigation = [
-  { id: 'dashboard', label: 'Dashboard', icon: House },
-  { id: 'rooms', label: 'Simulasi Rumah', icon: House },
-  { id: 'devices', label: 'Perangkat', icon: PlugZap },
-  { id: 'energy', label: 'Energi', icon: BarChart3 },
-  { id: 'advisor', label: 'AI Advisor', icon: Sparkles },
-  { id: 'settings', label: 'Pengaturan', icon: Settings2 },
+  { id: 'dashboard', label: 'Dashboard', mobileLabel: 'Beranda', icon: House },
+  { id: 'rooms', label: 'Simulasi Rumah', mobileLabel: 'Rumah', icon: House },
+  { id: 'devices', label: 'Perangkat', mobileLabel: 'Perangkat', icon: PlugZap },
+  { id: 'energy', label: 'Energi', mobileLabel: 'Energi', icon: BarChart3 },
+  { id: 'advisor', label: 'AI Advisor', mobileLabel: 'AI', icon: Sparkles },
+  { id: 'settings', label: 'Pengaturan', mobileLabel: 'Setelan', icon: Settings2 },
 ] as const
 const roomColors: Record<RoomId, string> = { 'living-room': '#15803d', bedroom: '#0f766e', kitchen: '#d97706' }
 const format = (value: number, digits = 1) => new Intl.NumberFormat('id-ID', { maximumFractionDigits: digits }).format(value)
@@ -53,9 +53,9 @@ function Navigation({ page, setPage }: { page: Page; setPage: (page: Page) => vo
           className={'flex w-full items-center gap-3 rounded-xl px-3 py-3 text-left text-sm font-medium focus-visible:outline-2 focus-visible:outline-green-700 ' + (page === id ? 'bg-green-50 text-green-800' : 'text-slate-600 hover:bg-slate-50')}><Icon size={19} />{label}</button>)}</nav>
       <p className="mt-auto rounded-2xl border border-green-100 bg-green-50 p-4 text-xs leading-relaxed text-green-900">Pantau rumah dan kendalikan perangkat dari satu tempat.</p>
     </aside>
-    <nav aria-label="Navigasi seluler" className="mobile-nav fixed inset-x-0 bottom-0 z-30 grid grid-cols-6 border-t border-slate-200 bg-white/95 px-1 pt-2 backdrop-blur lg:hidden">{navigation.map(({ id, label, icon: Icon }) =>
+    <nav aria-label="Navigasi seluler" className="mobile-nav fixed inset-x-0 bottom-0 z-30 grid grid-cols-6 border-t border-slate-200 bg-white/95 px-1 pt-2 backdrop-blur lg:hidden">{navigation.map(({ id, label, mobileLabel, icon: Icon }) =>
       <button key={id} type="button" onClick={() => setPage(id)} aria-current={page === id ? 'page' : undefined}
-        className={'flex min-w-0 flex-col items-center gap-1 rounded-lg px-1 py-1.5 text-[10px] font-medium focus-visible:outline-2 focus-visible:outline-green-700 ' + (page === id ? 'text-green-800' : 'text-slate-500')}><Icon size={20} /><span className="truncate">{label}</span></button>)}</nav>
+        aria-label={label} className={'flex min-w-0 flex-col items-center gap-1 rounded-lg px-1 py-1.5 text-[10px] font-medium focus-visible:outline-2 focus-visible:outline-green-700 ' + (page === id ? 'text-green-800' : 'text-slate-500')}><Icon size={20} /><span className="max-w-full truncate">{mobileLabel}</span></button>)}</nav>
   </>
 }
 function Metric({ title, value, unit, detail, icon: Icon }: { title: string; value: string; unit?: string; detail: string; icon: typeof Thermometer }) {
