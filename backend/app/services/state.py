@@ -189,3 +189,17 @@ class RuntimeState:
         with self._lock:
             record = self._sensor_acks.get(command_id)
             return record.copy() if record else None
+
+    def command_monitor(self) -> dict:
+        """Bounded public diagnostics: identifiers and outcomes, never broker credentials."""
+        with self._lock:
+            devices = [{"command_id": ident, "device_id": device, "is_on": desired,
+                        "status": ("confirmed" if self._acks[ident]["ok"] else "rejected") if ident in self._acks else "pending",
+                        "ack_at_utc": self._acks[ident]["received_at_utc"] if ident in self._acks else None}
+                       for ident, (device, desired) in list(self._commands.items())[-20:]]
+            sensors = [{"command_id": ident, "operation": command.operation,
+                        "room_id": command.room_id, "sensor": command.sensor,
+                        "status": ("confirmed" if self._sensor_acks[ident]["ok"] else "rejected") if ident in self._sensor_acks else "pending",
+                        "ack_at_utc": self._sensor_acks[ident]["received_at_utc"] if ident in self._sensor_acks else None}
+                       for ident, command in list(self._sensor_commands.items())[-20:]]
+            return {"device_commands": list(reversed(devices)), "sensor_commands": list(reversed(sensors))}

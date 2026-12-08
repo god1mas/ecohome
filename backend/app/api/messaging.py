@@ -27,6 +27,23 @@ def latest(request: Request):
     return {"rooms": request.app.state.runtime.latest()}
 
 
+@router.get("/monitor")
+def monitor(request: Request):
+    """Live diagnostics; MQTT connectivity is distinct from fresh ESP32 telemetry."""
+    rooms = request.app.state.runtime.rooms()
+    return {"mqtt": request.app.state.mqtt.diagnostics(),
+            "websocket_clients": request.app.state.events.client_count,
+            "rooms": [{"room_id": room["room_id"], "fresh": room["fresh"],
+                       "age_seconds": room["age_seconds"],
+                       "received_at_utc": room["telemetry"].get("received_at_utc") if room["telemetry"] else None,
+                       "sequence": room["telemetry"].get("sequence") if room["telemetry"] else None,
+                       "sensor_mode": room["telemetry"].get("sensor_mode") if room["telemetry"] else None,
+                       "sensor_sources": room["telemetry"].get("sensor_sources") if room["telemetry"] else None}
+                      for room in rooms],
+            "commands": request.app.state.runtime.command_monitor(),
+            "activity": request.app.state.energy.activity(20)}
+
+
 @router.post("/commands", status_code=202)
 def send_command(command: CommandRequest, request: Request):
     command_id = request.app.state.mqtt.publish_command(command)

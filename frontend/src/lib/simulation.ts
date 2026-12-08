@@ -9,7 +9,7 @@ export type SimulationState = {
   rooms: { room_id: RoomId; fresh: boolean; sensor_mode: 'live' | 'simulation' | null;
     raw_sensors: SensorReadings | null; sensor_sources: SensorSources | null; received_at_utc: string | null }[]
 }
-export type ClockState = { mode: SimulationMode; ready: boolean; now: string; actual_now: string;
+export type ClockState = { mode: SimulationMode; ready: boolean; now: string; actual_now: string; virtual_now?: string;
   speed: 1 | 10 | 60 | 120; playing: boolean; epoch: number; timezone: 'Asia/Jakarta'; source: 'actual' | 'virtual' | 'unconfirmed' }
 export type SensorCommand = { operation: 'mode'; mode: 'live' | 'simulation' } |
   { operation: 'set'; room_id: RoomId; sensor: SensorName; value: number | boolean } |
