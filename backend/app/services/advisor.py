@@ -31,10 +31,11 @@ class AdvisorError(Exception):
 
 
 class AdvisorService:
-    def __init__(self, directory: Path | None, model_dir: Path, state, mqtt, energy, automation):
+    def __init__(self, directory: Path | None, model_dir: Path, state, mqtt, energy, automation, schedule=None):
         self._lock = RLock()
         self._path = directory / "recommendation-history.json" if directory is not None else None
         self._state, self._mqtt, self._energy, self._automation = state, mqtt, energy, automation
+        self._schedule = schedule
         self._model = None
         self._metadata = None
         self._reason = "Model lokal belum dilatih."
@@ -157,7 +158,8 @@ class AdvisorService:
                         continue
                     if device_id in self._dismissed:
                         continue
-                    conflict = ("Otomasi aktif untuk perangkat ini" if automation["enabled"] and
+                    conflict = ("Prioritas jadwal/manual aktif untuk perangkat ini" if self._schedule is not None and self._schedule.is_held(device_id) else
+                                "Otomasi aktif untuk perangkat ini" if automation["enabled"] and
                                 automation["modes"][device_id] == "automatic" else
                                 "Perintah perangkat masih menunggu ack" if device_id in pending else None)
                     kwh = watts / 1000
@@ -192,10 +194,12 @@ class AdvisorService:
                 raise AdvisorError(409, item["action_block_reason"])
             if any(row["status"] == "published" and row["device_id"] == device_id for row in self._decisions):
                 raise AdvisorError(409, "Perintah rekomendasi masih menunggu ack")
-            self._automation.manual_override(device_id)
             command_id = self._mqtt.publish_command(CommandRequest(device_id=device_id, is_on=False))
             if command_id is None:
                 raise AdvisorError(503, "MQTT tidak terhubung")
+            self._automation.manual_override(device_id)
+            if self._schedule is not None:
+                self._schedule.manual_override(device_id)
             self._automation.note_manual(command_id, device_id, False)
             self._record(device_id, "published", "Perintah OFF dipublikasikan; menunggu ack ESP32", command_id)
             return {"status": "published", "command_id": command_id, "device_id": device_id, "is_on": False}

@@ -11,6 +11,7 @@ from app.api.energy import router as energy_router
 from app.api.advisor import router as advisor_router
 from app.api.simulation import router as simulation_router
 from app.api.clock import router as clock_router
+from app.api.schedule import router as schedule_router
 from app.core.config import frontend_origin
 from app.core.mqtt_config import MqttConfig, ROOT, mqtt_config
 from app.mqtt.bridge import MqttBridge
@@ -20,6 +21,7 @@ from app.services.energy import EnergyService
 from app.services.automation import AutomationService
 from app.services.advisor import AdvisorService
 from app.services.clock import VirtualClock
+from app.services.schedule import ScheduleService
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -29,7 +31,9 @@ async def lifespan(app: FastAPI):
     async def tick_clock():
         while True:
             mode = app.state.runtime.confirmed_sensor_mode()
-            app.state.clock.snapshot(mode, mode != "unknown" and app.state.mqtt.status == "connected")
+            connected = app.state.mqtt.status == "connected"
+            snapshot = app.state.clock.snapshot(mode, mode != "unknown" and connected)
+            app.state.schedule.tick(snapshot, app.state.runtime.rooms(), connected)
             await asyncio.sleep(1)
     clock_task = asyncio.create_task(tick_clock())
     try:
@@ -53,20 +57,24 @@ def create_app(config: MqttConfig | None = None, state: RuntimeState | None = No
     api.state.automation = AutomationService(
         api.state.runtime.runtime_dir, api.state.energy,
         api.state.mqtt.publish_command, lambda: api.state.mqtt.status == "connected")
+    api.state.schedule = ScheduleService(api.state.runtime.runtime_dir, api.state.energy, api.state.mqtt.publish_command)
+    api.state.automation.set_schedule_guard(api.state.schedule.is_held)
     api.state.advisor = AdvisorService(api.state.runtime.runtime_dir, ROOT / "ml/models",
-                                       api.state.runtime, api.state.mqtt, api.state.energy, api.state.automation)
+                                       api.state.runtime, api.state.mqtt, api.state.energy, api.state.automation,
+                                       api.state.schedule)
     def process_telemetry(record: dict) -> None:
         api.state.energy.ingest(record)
         api.state.automation.evaluate(record)
     def process_ack(record: dict) -> None:
         api.state.automation.on_ack(record)
+        api.state.schedule.on_ack(record)
         api.state.advisor.on_ack(record)
     api.state.runtime.set_processors(process_telemetry, process_ack)
     api.add_middleware(
         CORSMiddleware,
         allow_origins=[frontend_origin()],
         allow_credentials=False,
-        allow_methods=["GET", "POST", "PUT"],
+        allow_methods=["GET", "POST", "PUT", "DELETE"],
         allow_headers=["Content-Type"],
     )
     api.include_router(health_router, prefix="/api")
@@ -75,6 +83,7 @@ def create_app(config: MqttConfig | None = None, state: RuntimeState | None = No
     api.include_router(advisor_router, prefix="/api")
     api.include_router(simulation_router, prefix="/api")
     api.include_router(clock_router, prefix="/api")
+    api.include_router(schedule_router, prefix="/api")
 
     @api.websocket("/ws/telemetry")
     async def telemetry_socket(websocket: WebSocket):

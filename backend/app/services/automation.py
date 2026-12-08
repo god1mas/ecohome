@@ -29,6 +29,7 @@ class AutomationService:
         self._pending: dict[str, tuple[str, bool, datetime, str]] = {}
         self._superseded: dict[str, tuple[str, bool, datetime, str]] = {}
         self._last_command: dict[str, datetime] = {}
+        self._schedule_guard: Callable[[str], bool] = lambda _device: False
         self.persistence_status = "disabled" if self._path is None else "ok"
         if self._path is not None and self._path.exists():
             try:
@@ -46,6 +47,9 @@ class AutomationService:
         except OSError:
             self.persistence_status = "error"
             log.warning("Could not persist local automation settings")
+
+    def set_schedule_guard(self, guard: Callable[[str], bool]) -> None:
+        self._schedule_guard = guard
 
     def config(self) -> dict:
         with self._lock:
@@ -122,7 +126,7 @@ class AutomationService:
             room = record["room_id"]
             for device in record["devices"]:
                 device_id = device["device_id"]
-                if self._config.modes[device_id] != "automatic" or device_id in self._pending:
+                if self._config.modes[device_id] != "automatic" or device_id in self._pending or self._schedule_guard(device_id):
                     continue
                 last = self._last_command.get(device_id)
                 if last is not None and (now - last).total_seconds() < rules.cooldown_seconds:

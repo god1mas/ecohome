@@ -14,6 +14,7 @@ export async function request(path: string, init?: RequestInit): Promise<unknown
     throw new ApiError(0, 'Backend tidak dapat dihubungi')
   }
   if (!response.ok) throw new ApiError(response.status, `Permintaan gagal (HTTP ${response.status})`)
+  if (response.status === 204) return null
   try { return await response.json() } catch { throw new ApiError(response.status, 'Respons backend bukan JSON valid') }
 }
 
